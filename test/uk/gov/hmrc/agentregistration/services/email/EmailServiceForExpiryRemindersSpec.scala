@@ -21,7 +21,6 @@ import uk.gov.hmrc.agentregistration.connectors.email.EmailTemplateId
 import uk.gov.hmrc.agentregistration.connectors.email.SendEmailRequest
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
-import uk.gov.hmrc.agentregistration.shared.EmailAddress
 import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTransformations.*
 import uk.gov.hmrc.agentregistration.testsupport.ISpec
 import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.EmailStubs
@@ -34,11 +33,8 @@ extends ISpec:
 
   private given RequestHeader = tdAll.fakeBackendRequest
 
-  private def expectedEmail(
-    agentApplication: AgentApplication,
-    emailAddress: EmailAddress = tdAll.applicantEmailAddress
-  ): SendEmailRequest = SendEmailRequest(
-    to = Seq(emailAddress),
+  private def expectedEmail(agentApplication: AgentApplication): SendEmailRequest = SendEmailRequest(
+    to = Seq(tdAll.applicantEmailAddress),
     templateId = EmailTemplateId.ApplicationExpiryReminder,
     parameters = Map(
       "agentName" -> tdAll.applicantName.value,
@@ -80,10 +76,10 @@ extends ISpec:
       EmailStubs.verifySendEmail(count = 1)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
 
-  "processEmails sends the reminder to the verified agent email when agent details are complete" in:
+  "processEmails sends the reminder to the verified applicant email when the verified agent email is different" in:
     val dueForExpiry: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeDueForExpiry
     val expiryReminderEmailSent: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeExpiryReminderEmailSent
-    EmailStubs.stubSendEmail(expectedEmail(dueForExpiry, tdAll.otherAgentEmailAddress))
+    EmailStubs.stubSendEmail(expectedEmail(dueForExpiry))
     agentApplicationRepo.upsert(dueForExpiry).futureValue
 
     emailServiceForExpiryReminders.processEmails().futureValue

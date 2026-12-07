@@ -21,7 +21,6 @@ import uk.gov.hmrc.agentregistration.connectors.email.EmailTemplateId
 import uk.gov.hmrc.agentregistration.connectors.email.SendEmailRequest
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
-import uk.gov.hmrc.agentregistration.shared.EmailAddress
 import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTransformations.*
 import uk.gov.hmrc.agentregistration.testsupport.ISpec
 import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.EmailStubs
@@ -34,11 +33,8 @@ extends ISpec:
 
   private given RequestHeader = tdAll.fakeBackendRequest
 
-  private def expectedEmail(
-    agentApplication: AgentApplication,
-    emailAddress: EmailAddress = tdAll.applicantEmailAddress
-  ): SendEmailRequest = SendEmailRequest(
-    to = Seq(emailAddress),
+  private def expectedEmail(agentApplication: AgentApplication): SendEmailRequest = SendEmailRequest(
+    to = Seq(tdAll.applicantEmailAddress),
     templateId = EmailTemplateId.ApplicationDeleted,
     parameters = Map(
       "agentName" -> tdAll.applicantName.value,
@@ -78,12 +74,12 @@ extends ISpec:
       EmailStubs.verifySendEmail(count = 1)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
 
-  "processEmails sends the deletion email to the verified agent email when agent details are complete" in:
+  "processEmails sends the deletion email to the verified applicant email when the verified agent email is different" in:
     val dueForDeletion: AgentApplication =
       tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeOverdue.makeExpiredEmailSent.makeDueForDeletion
     val deletionEmailSent: AgentApplication =
       tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeOverdue.makeExpiredEmailSent.makeDeletionEmailSent
-    EmailStubs.stubSendEmail(expectedEmail(dueForDeletion, tdAll.otherAgentEmailAddress))
+    EmailStubs.stubSendEmail(expectedEmail(dueForDeletion))
     agentApplicationRepo.upsert(dueForDeletion).futureValue
 
     emailServiceForDeletedApplications.processEmails().futureValue

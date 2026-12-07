@@ -18,7 +18,6 @@ package uk.gov.hmrc.agentregistration.services.email
 
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
 import uk.gov.hmrc.agentregistration.shared.EmailAddress
-import uk.gov.hmrc.agentregistration.shared.contactdetails.ApplicantContactDetails
 import uk.gov.hmrc.agentregistration.shared.contactdetails.ApplicantName
 
 final case class EmailRecipient(
@@ -29,14 +28,6 @@ final case class EmailRecipient(
 object EmailRecipient:
 
   def resolve(agentApplication: AgentApplication): Option[EmailRecipient] = agentApplication.applicantContactDetails.flatMap: applicantContactDetails =>
-    verifiedEmailAddress(agentApplication, applicantContactDetails)
+    applicantContactDetails.applicantEmailAddress
+      .flatMap(_.verifiedEmailAddress)
       .map(emailAddress => EmailRecipient(applicantContactDetails.applicantName, emailAddress))
-
-  private def verifiedEmailAddress(
-    agentApplication: AgentApplication,
-    applicantContactDetails: ApplicantContactDetails
-  ): Option[EmailAddress] = agentApplication.agentDetails
-    .flatMap(_.agentEmailAddress)
-    .filter(_.isVerified)
-    .map(_.getEmailAddress)
-    .orElse(applicantContactDetails.applicantEmailAddress.flatMap(_.verifiedEmailAddress))
