@@ -21,7 +21,7 @@ import play.api.libs.json.Json
 import play.api.libs.ws.WSBodyWritables.writeableOf_JsValue
 import play.api.mvc.RequestHeader
 import uk.gov.hmrc.agentregistration.config.AppConfig
-import uk.gov.hmrc.agentregistration.shared.util.Errors
+import uk.gov.hmrc.common.shared.util.Errors
 import uk.gov.hmrc.agentregistration.util.FutureUtil.andLogOnFailure
 import uk.gov.hmrc.agentregistration.util.RequestAwareLogging
 import uk.gov.hmrc.agentregistration.util.RequestSupport.given
