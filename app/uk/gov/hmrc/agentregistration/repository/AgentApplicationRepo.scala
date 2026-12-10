@@ -172,13 +172,7 @@ extends Repo[AgentApplicationId, AgentApplication](
       )
       .toFuture()
 
-  private val hasVerifiedEmailAddress: Bson = Filters.and(
-    Filters.exists(FieldNames.applicantContactDetails),
-    Filters.or(
-      Filters.eq(FieldNames.agentEmailAddressIsVerified, true),
-      Filters.eq(FieldNames.applicantEmailAddressIsVerified, true)
-    )
-  )
+  private val hasVerifiedEmailAddress: Bson = Filters.eq(FieldNames.applicantEmailAddressIsVerified, true)
 
 object AgentApplicationRepo:
   val collectionName = "agent-application"
