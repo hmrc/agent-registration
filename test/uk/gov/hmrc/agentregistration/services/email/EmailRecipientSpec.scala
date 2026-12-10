@@ -44,7 +44,7 @@ extends UnitSpec:
 
     EmailRecipient.resolve(agentApplication) shouldBe Some(EmailRecipient(tdAll.applicantName, tdAll.applicantEmailAddress))
 
-  "resolve returns the verified agent email when it is the same as the applicant email" in:
+  "resolve returns the verified applicant email when the agent email is the same" in:
     val agentApplication: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsComplete
     val agentVerifiedEmailAddress: AgentVerifiedEmailAddress = agentApplication.agentDetails.value.agentEmailAddress.value
     agentVerifiedEmailAddress.isVerified shouldBe true withClue "precondition: the agent email must be verified"
@@ -53,11 +53,20 @@ extends UnitSpec:
 
     EmailRecipient.resolve(agentApplication) shouldBe Some(EmailRecipient(tdAll.applicantName, tdAll.applicantEmailAddress))
 
-  "resolve prefers the verified agent email over the verified applicant email when they differ" in:
+  "resolve returns the verified applicant email when the verified agent email is different" in:
     val agentApplication: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail
     val agentVerifiedEmailAddress: AgentVerifiedEmailAddress = agentApplication.agentDetails.value.agentEmailAddress.value
     agentVerifiedEmailAddress.isVerified shouldBe true withClue "precondition: the agent email must be verified"
-    tdAll.otherAgentEmailAddress should not be tdAll.applicantEmailAddress withClue
+    agentVerifiedEmailAddress.getEmailAddress should not be tdAll.applicantEmailAddress withClue
       "precondition: the agent email must differ from the applicant email, or the result could not tell them apart"
 
-    EmailRecipient.resolve(agentApplication) shouldBe Some(EmailRecipient(tdAll.applicantName, tdAll.otherAgentEmailAddress))
+    EmailRecipient.resolve(agentApplication) shouldBe Some(EmailRecipient(tdAll.applicantName, tdAll.applicantEmailAddress))
+
+  "resolve returns no recipient when the applicant email is not verified, even with a verified agent email" in:
+    val agentApplication: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsWithUnverifiedApplicantEmail
+    val agentVerifiedEmailAddress: AgentVerifiedEmailAddress = agentApplication.agentDetails.value.agentEmailAddress.value
+    agentVerifiedEmailAddress.isVerified shouldBe true withClue "precondition: the agent email must be verified"
+    agentApplication.applicantContactDetails.value.applicantEmailAddress.value.isVerified shouldBe false withClue
+      "precondition: the applicant email must not be verified"
+
+    EmailRecipient.resolve(agentApplication) shouldBe None

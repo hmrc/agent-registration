@@ -175,6 +175,11 @@ extends ISpec:
       description = "a verified agent email address different from the applicant email address",
       agentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail,
       hasVerifiedEmailAddress = true
+    ),
+    VerifiedEmailTestCase(
+      description = "an unverified applicant email address and a verified agent email address",
+      agentApplication = tdAll.agentApplicationLlp.afterAgentDetailsWithUnverifiedApplicantEmail,
+      hasVerifiedEmailAddress = false
     )
   ).foreach: testCase =>
     s"findExpiredReadyForExpiredEmail agrees with EmailRecipient.resolve for an application with ${testCase.description}" in:
@@ -462,6 +467,24 @@ extends ISpec:
       agentApplication = tdAll.agentApplicationLimitedCompany.afterGrsDataReceived,
       expectedModifiedCount = 0L,
       expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedCompany.afterGrsDataReceived
+    ),
+    UpdateTestCase(
+      description = "does not expire an application with 8 hours left until its expiry time",
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterStarted.makeExpiringIn(Duration.ofHours(8)),
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationGeneralPartnership.afterStarted.makeExpiringIn(Duration.ofHours(8))
+    ),
+    UpdateTestCase(
+      description = "expires an application whose expiry time passed 16 hours ago",
+      agentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdueBy(Duration.ofHours(16)),
+      expectedModifiedCount = 1L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterStarted.makeOverdueBy(Duration.ofHours(16)).makeExpired
+    ),
+    UpdateTestCase(
+      description = "expires an application whose expiry time passed an hour ago",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdueBy(Duration.ofHours(1)),
+      expectedModifiedCount = 1L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdueBy(Duration.ofHours(1)).makeExpired
     )
   )
 
