@@ -22,7 +22,7 @@ import scala.concurrent.Future
 import scala.concurrent.Promise
 
 import uk.gov.hmrc.agentregistration.testsupport.UnitSpec
-import uk.gov.hmrc.agentregistration.shared.util.SafeEquals.===
+import uk.gov.hmrc.common.shared.util.SafeEquals.===
 
 @SuppressWarnings(Array("org.wartremover.warts.MutableDataStructures"))
 class ProcessInSequenceSpec
