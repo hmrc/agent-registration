@@ -639,5 +639,50 @@ extends ISpec:
       description = "does not find an Expired application still in the grace period",
       agentApplication = tdAll.agentApplicationScottishPartnership.afterStarted.makeOverdue.makeExpired,
       expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find a RiskingCompleted application failed non-fixable before its corrective action expiry date",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find a RiskingCompleted application failed fixable",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "finds a SoleTrader RiskingCompleted application failed non-fixable whose corrective action expiry date has lapsed",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds a LimitedCompany RiskingCompleted application failed non-fixable whose corrective action expiry date has lapsed",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds a GeneralPartnership RiskingCompleted application failed non-fixable whose corrective action expiry date has lapsed",
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds a LimitedPartnership RiskingCompleted application failed non-fixable whose corrective action expiry date has lapsed",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds a ScottishLimitedPartnership RiskingCompleted application failed non-fixable whose corrective action expiry date has lapsed",
+      agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds a ScottishPartnership RiskingCompleted application failed non-fixable whose corrective action expiry date has lapsed",
+      agentApplication = tdAll.agentApplicationScottishPartnership.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds a LimitedLiabilityPartnership RiskingCompleted application failed non-fixable whose corrective action expiry date has lapsed",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
+      expectedFound = true
     )
   )

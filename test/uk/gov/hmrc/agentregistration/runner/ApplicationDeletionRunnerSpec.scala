@@ -43,7 +43,8 @@ extends ISpec:
   private final case class TestCase(
     description: String,
     agentApplication: AgentApplication,
-    emailSendSuccessfully: Boolean
+    emailSendSuccessfully: Boolean,
+    deletedSuccessfully: Boolean
   )
 
   "stages lists the deletion emails, then the deletions" in:
@@ -56,12 +57,14 @@ extends ISpec:
     TestCase(
       description = "sends the deletion email and deletes the application in the same run",
       agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDueForDeletion,
-      emailSendSuccessfully = true
+      emailSendSuccessfully = true,
+      deletedSuccessfully = true
     ),
     TestCase(
       description = "deletes the application even when the email service fails",
       agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDueForDeletion,
-      emailSendSuccessfully = false
+      emailSendSuccessfully = false,
+      deletedSuccessfully = true
     )
   ).foreach: testCase =>
     s"run ${testCase.description}" in:
@@ -75,4 +78,35 @@ extends ISpec:
       applicationDeletionRunner.run().futureValue
 
       EmailStubs.verifySendEmail(count = 1)
-      agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue shouldBe None
+      agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.isEmpty shouldBe testCase.deletedSuccessfully
+
+  for
+    (name, application) <- Seq(
+      "LLP" -> tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable,
+      "General Partnership" -> tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedNonFixable,
+      "Scottish Partnership" -> tdAll.agentApplicationScottishPartnership.afterRiskingCompletedNonFixable,
+      "Sole Trader" -> tdAll.agentApplicationSoleTrader.afterRiskingCompletedNonFixable,
+      "Sole Trader Representative" -> tdAll.agentApplicationSoleTraderRepresentative.afterRiskingCompletedNonFixable,
+      "Limited Company" -> tdAll.agentApplicationLimitedCompany.afterRiskingCompletedNonFixable,
+      "Limited Partnership" -> tdAll.agentApplicationLimitedPartnership.afterRiskingCompletedNonFixable,
+      "Scottish Limited Partnership" -> tdAll.agentApplicationScottishLimitedPartnership.afterRiskingCompletedNonFixable
+    )
+    testCase <- Seq(
+      TestCase(
+        description = s"[$name] deletes a failed non-fixable once the corrective action expiry date has lapsed",
+        agentApplication = application.makeCorrectiveActionLapsed,
+        emailSendSuccessfully = false,
+        deletedSuccessfully = true
+      ),
+      TestCase(
+        description = s"[$name] does not delete a failed non-fixable before the corrective action expiry date has lapsed",
+        agentApplication = application,
+        emailSendSuccessfully = false,
+        deletedSuccessfully = false
+      )
+    )
+  do
+    s"run ${testCase.description}" in:
+      agentApplicationRepo.upsert(testCase.agentApplication).futureValue
+      applicationDeletionRunner.run().futureValue
+      agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.isEmpty shouldBe testCase.deletedSuccessfully

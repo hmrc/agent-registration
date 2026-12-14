@@ -45,6 +45,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.jdk.DurationConverters.*
 import AgentApplicationRepoHelp.given
+import uk.gov.hmrc.agentregistration.shared.risking.RiskingOutcome
 
 @Singleton
 final class AgentApplicationRepo @Inject() (
@@ -165,9 +166,16 @@ extends Repo[AgentApplicationId, AgentApplication](
     val now: Instant = Instant.now(clock)
     collection
       .find(
-        filter = Filters.and(
-          Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
-          Filters.lt(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli))
+        filter = Filters.or(
+          Filters.and(
+            Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
+            Filters.lt(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli))
+          ),
+          Filters.and(
+            Filters.eq(FieldNames.applicationState, ApplicationState.RiskingCompleted.toString),
+            Filters.eq(FieldNames.riskingOutcomeApplicationOutcome, RiskingOutcome.FailedNonFixable.toString),
+            Filters.lt(FieldNames.riskingOutcomeApplicationCorrectiveActionExpiryDate, BsonDateTime(now.toEpochMilli))
+          )
         )
       )
       .toFuture()
