@@ -18,8 +18,11 @@ package uk.gov.hmrc.agentregistration.shared.testdata.agentapplication
 
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import uk.gov.hmrc.agentregistration.shared.*
+import uk.gov.hmrc.agentregistration.shared.risking.RiskingOutcomeApplication
 import uk.gov.hmrc.agentregistration.shared.testdata.TdTime.now
+import uk.gov.hmrc.agentregistration.shared.testdata.TdTime.nowAsLocalDate
 import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.DataIntegrityAssertion.assertDataIntegrity
 import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.TdAgentApplicationTime.daysToSubmitApplication
 import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.TdAgentApplicationTime.expiryReminderPeriod
@@ -134,6 +137,28 @@ object ExpiryTransformations:
         deletionEmailSentAt = Some(now)
       )
       .assertDataIntegrity()
+
+    def makeCorrectiveActionLapsed: A =
+      agentApplication.riskingOutcomeApplication match
+        case Some(failed: RiskingOutcomeApplication.FailedNonFixable) =>
+          agentApplication
+            .withRiskingOutcomeApplication(Some(failed.copy(correctiveActionExpiryDate = nowAsLocalDate.minusDays(1))))
+            .assertDataIntegrity()
+        case other =>
+          throw new IllegalArgumentException(s"only an application failed non-fixable can have its corrective action lapsed, and this one has $other")
+
+    @SuppressWarnings(Array("org.wartremover.warts.AsInstanceOf"))
+    private def withRiskingOutcomeApplication(riskingOutcomeApplication: Option[RiskingOutcomeApplication]): A =
+      val withOutcomeChanged: AgentApplication =
+        agentApplication match
+          case a: AgentApplicationSoleTrader => a.copy(riskingOutcomeApplication = riskingOutcomeApplication)
+          case a: AgentApplicationLlp => a.copy(riskingOutcomeApplication = riskingOutcomeApplication)
+          case a: AgentApplicationLimitedCompany => a.copy(riskingOutcomeApplication = riskingOutcomeApplication)
+          case a: AgentApplicationGeneralPartnership => a.copy(riskingOutcomeApplication = riskingOutcomeApplication)
+          case a: AgentApplicationLimitedPartnership => a.copy(riskingOutcomeApplication = riskingOutcomeApplication)
+          case a: AgentApplicationScottishLimitedPartnership => a.copy(riskingOutcomeApplication = riskingOutcomeApplication)
+          case a: AgentApplicationScottishPartnership => a.copy(riskingOutcomeApplication = riskingOutcomeApplication)
+      withOutcomeChanged.asInstanceOf[A]
 
     /** The cast is safe: each branch copies its matched class, preserving the input type. The compiler cannot see this because `copy` returns its own class. */
     @SuppressWarnings(Array("org.wartremover.warts.AsInstanceOf"))

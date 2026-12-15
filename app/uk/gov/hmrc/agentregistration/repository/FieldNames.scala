@@ -34,3 +34,5 @@ object FieldNames:
   val linkId: String = "linkId"
   val personReference: String = "personReference"
   val postExpiryGracePeriodEndsAt: String = "postExpiryGracePeriodEndsAt"
+  val riskingOutcomeApplicationCorrectiveActionExpiryDate: String = "riskingOutcomeApplication.correctiveActionExpiryDate"
+  val riskingOutcomeApplicationOutcome: String = "riskingOutcomeApplication.outcome"
