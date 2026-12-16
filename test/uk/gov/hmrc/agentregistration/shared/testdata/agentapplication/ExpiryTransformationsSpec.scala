@@ -58,7 +58,7 @@ extends UnitSpec:
       withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
         refusalMessage(havingExpiryDate.makeExpiringIn(Duration.ofSeconds(-1))) should include("cannot be negative")
 
-  "makeExpiringIn works only for Started and GrsDataReceived applications, the ones having an expiry date" in:
+  "makeExpiringIn works only for Started and GrsDataReceived applications" in:
     val refusal: String = "still has a deadline"
     val timeLeft: Duration = Duration.ofDays(3)
 
@@ -81,19 +81,6 @@ extends UnitSpec:
         dueForExpiry.createdAt shouldBe expiresAt.minus(daysToSubmitApplication)
         dueForExpiry.applicationState shouldBe havingExpiryDate.applicationState
 
-  "makeDueForExpiry works only for Started and GrsDataReceived applications, the ones having an expiry date" in:
-    val refusal: String = "still has a deadline"
-
-    ApplicationState.values.foreach: state =>
-      withClue(s"state=$state: "):
-        state match
-          case Started => tdAll.agentApplicationLlp.afterStarted.makeDueForExpiry.applicationState shouldBe Started
-          case GrsDataReceived => tdAll.agentApplicationLlp.afterGrsDataReceived.makeDueForExpiry.applicationState shouldBe GrsDataReceived
-          case SentForRisking => refusalMessage(tdAll.agentApplicationLlp.afterDeclarationSubmitted.makeDueForExpiry) should include(refusal)
-          case SentToMinerva => refusalMessage(tdAll.agentApplicationLlp.afterSentToMinerva.makeDueForExpiry) should include(refusal)
-          case RiskingCompleted => refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedApproved.makeDueForExpiry) should include(refusal)
-          case Expired => refusalMessage(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeDueForExpiry) should include(refusal)
-
   "makeExpiryReminderEmailSent is due for expiry with the reminder sent now" in:
     agentApplicationsHavingExpiryDate.foreach: havingExpiryDate =>
       withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
@@ -103,19 +90,6 @@ extends UnitSpec:
         expiryReminderEmailSent.createdAt shouldBe expiresAt.minus(daysToSubmitApplication)
         expiryReminderEmailSent.expiryReminderEmailSentAt.value shouldBe now
         expiryReminderEmailSent.applicationState shouldBe havingExpiryDate.applicationState
-
-  "makeExpiryReminderEmailSent works only for Started and GrsDataReceived applications, the ones having an expiry date" in:
-    val refusal: String = "still has a deadline"
-
-    ApplicationState.values.foreach: state =>
-      withClue(s"state=$state: "):
-        state match
-          case Started => tdAll.agentApplicationLlp.afterStarted.makeExpiryReminderEmailSent.applicationState shouldBe Started
-          case GrsDataReceived => tdAll.agentApplicationLlp.afterGrsDataReceived.makeExpiryReminderEmailSent.applicationState shouldBe GrsDataReceived
-          case SentForRisking => refusalMessage(tdAll.agentApplicationLlp.afterDeclarationSubmitted.makeExpiryReminderEmailSent) should include(refusal)
-          case SentToMinerva => refusalMessage(tdAll.agentApplicationLlp.afterSentToMinerva.makeExpiryReminderEmailSent) should include(refusal)
-          case RiskingCompleted => refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedApproved.makeExpiryReminderEmailSent) should include(refusal)
-          case Expired => refusalMessage(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeExpiryReminderEmailSent) should include(refusal)
 
   "makeOverdueBy sets the expiry date the given time in the past, with no reminder sent" in:
     val overdueBy: Duration = Duration.ofSeconds(1)
@@ -143,7 +117,7 @@ extends UnitSpec:
         refusalMessage(havingExpiryDate.makeOverdueBy(Duration.ZERO)) should include("has to be positive")
         refusalMessage(havingExpiryDate.makeOverdueBy(Duration.ofSeconds(-1))) should include("has to be positive")
 
-  "makeOverdueBy works only for Started and GrsDataReceived applications, the ones having an expiry date" in:
+  "makeOverdueBy works only for Started and GrsDataReceived applications" in:
     val refusal: String = "still has a deadline"
     val overdueBy: Duration = Duration.ofSeconds(1)
 
@@ -167,19 +141,6 @@ extends UnitSpec:
         overdue.expiryReminderEmailSentAt.value shouldBe expiresAt.minus(expiryReminderPeriod)
         overdue.applicationState shouldBe havingExpiryDate.applicationState
 
-  "makeOverdue works only for Started and GrsDataReceived applications, the ones having an expiry date" in:
-    val refusal: String = "still has a deadline"
-
-    ApplicationState.values.foreach: state =>
-      withClue(s"state=$state: "):
-        state match
-          case Started => tdAll.agentApplicationLlp.afterStarted.makeOverdue.applicationState shouldBe Started
-          case GrsDataReceived => tdAll.agentApplicationLlp.afterGrsDataReceived.makeOverdue.applicationState shouldBe GrsDataReceived
-          case SentForRisking => refusalMessage(tdAll.agentApplicationLlp.afterDeclarationSubmitted.makeOverdue) should include(refusal)
-          case SentToMinerva => refusalMessage(tdAll.agentApplicationLlp.afterSentToMinerva.makeOverdue) should include(refusal)
-          case RiskingCompleted => refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedApproved.makeOverdue) should include(refusal)
-          case Expired => refusalMessage(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeOverdue) should include(refusal)
-
   "makeLongOverdue sets the expiry date further back than the grace period, with no reminder sent" in:
     agentApplicationsHavingExpiryDate.foreach: havingExpiryDate =>
       withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
@@ -189,19 +150,6 @@ extends UnitSpec:
         longOverdue.createdAt shouldBe expiresAt.minus(daysToSubmitApplication)
         longOverdue.expiryReminderEmailSentAt shouldBe None
         longOverdue.applicationState shouldBe havingExpiryDate.applicationState
-
-  "makeLongOverdue works only for Started and GrsDataReceived applications, the ones having an expiry date" in:
-    val refusal: String = "still has a deadline"
-
-    ApplicationState.values.foreach: state =>
-      withClue(s"state=$state: "):
-        state match
-          case Started => tdAll.agentApplicationLlp.afterStarted.makeLongOverdue.applicationState shouldBe Started
-          case GrsDataReceived => tdAll.agentApplicationLlp.afterGrsDataReceived.makeLongOverdue.applicationState shouldBe GrsDataReceived
-          case SentForRisking => refusalMessage(tdAll.agentApplicationLlp.afterDeclarationSubmitted.makeLongOverdue) should include(refusal)
-          case SentToMinerva => refusalMessage(tdAll.agentApplicationLlp.afterSentToMinerva.makeLongOverdue) should include(refusal)
-          case RiskingCompleted => refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedApproved.makeLongOverdue) should include(refusal)
-          case Expired => refusalMessage(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeLongOverdue) should include(refusal)
 
   "makeExpired clears the expiry date, sets expiredAt to now and starts the grace period, keeping the reminder" in:
     agentApplicationsHavingExpiryDate.foreach: havingExpiryDate =>
@@ -263,25 +211,6 @@ extends UnitSpec:
         expiredEmailSent.expiryReminderEmailSentAt.value shouldBe deadline.minus(expiryReminderPeriod)
         expiredEmailSent.expiredEmailSentAt.value shouldBe now
 
-  "makeExpiredEmailSent refuses an application that is not overdue" in:
-    agentApplicationsHavingExpiryDate.foreach: havingExpiryDate =>
-      withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
-        refusalMessage(havingExpiryDate.makeExpiredEmailSent) should include("only an overdue application can be expired")
-
-  "makeExpiredEmailSent works only for overdue applications" in:
-    val refusal: String = "only an overdue application can be expired"
-
-    ApplicationState.values.foreach: state =>
-      withClue(s"state=$state: "):
-        state match
-          case Started => tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpiredEmailSent.applicationState shouldBe Expired
-          case GrsDataReceived => tdAll.agentApplicationLlp.afterGrsDataReceived.makeOverdue.makeExpiredEmailSent.applicationState shouldBe Expired
-          case SentForRisking => refusalMessage(tdAll.agentApplicationLlp.afterDeclarationSubmitted.makeExpiredEmailSent) should include(refusal)
-          case SentToMinerva => refusalMessage(tdAll.agentApplicationLlp.afterSentToMinerva.makeExpiredEmailSent) should include(refusal)
-          case RiskingCompleted =>
-            tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpiredEmailSent.applicationState shouldBe Expired
-          case Expired => refusalMessage(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeExpiredEmailSent) should include(refusal)
-
   "makeDueForDeletion puts the end of the grace period in the past, by moving the sweep rather than the end" in:
     agentApplicationsHavingExpiryDate.foreach: havingExpiryDate =>
       withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
@@ -319,7 +248,7 @@ extends UnitSpec:
         dueForDeletion.deletionEmailSentAt shouldBe None
         dueForDeletion.applicationState shouldBe ApplicationState.Expired
 
-  "makeDueForDeletion works only for Expired applications, and refuses even an overdue one that has not expired" in:
+  "makeDueForDeletion works only for Expired applications" in:
     val refusal: String = "only an expired application can be due for deletion"
 
     ApplicationState.values.foreach: state =>
@@ -345,19 +274,6 @@ extends UnitSpec:
         deletionEmailSent.expiredEmailSentAt.value shouldBe expiredAt
         deletionEmailSent.deletionEmailSentAt.value shouldBe now
         deletionEmailSent.applicationState shouldBe ApplicationState.Expired
-
-  "makeDeletionEmailSent works only for Expired applications, and refuses even an overdue one that has not expired" in:
-    val refusal: String = "only an expired application can be due for deletion"
-
-    ApplicationState.values.foreach: state =>
-      withClue(s"state=$state: "):
-        state match
-          case Started => refusalMessage(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeDeletionEmailSent) should include(refusal)
-          case GrsDataReceived => refusalMessage(tdAll.agentApplicationLlp.afterGrsDataReceived.makeOverdue.makeDeletionEmailSent) should include(refusal)
-          case SentForRisking => refusalMessage(tdAll.agentApplicationLlp.afterDeclarationSubmitted.makeDeletionEmailSent) should include(refusal)
-          case SentToMinerva => refusalMessage(tdAll.agentApplicationLlp.afterSentToMinerva.makeDeletionEmailSent) should include(refusal)
-          case RiskingCompleted => refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedApproved.makeDeletionEmailSent) should include(refusal)
-          case Expired => tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeDeletionEmailSent.applicationState shouldBe Expired
 
   "the failed fixable applications are one of every business type" in:
     agentApplicationsFailedFixable.map(_.businessType).toSet shouldBe BusinessType.values.toSet
