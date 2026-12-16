@@ -18,6 +18,7 @@ package uk.gov.hmrc.agentregistration.runner
 
 import play.api.mvc.RequestHeader
 import uk.gov.hmrc.agentregistration.services.ApplicationExpiryService
+import uk.gov.hmrc.agentregistration.services.FailedFixableExpiryService
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForExpiredApplications
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForExpiryReminders
 import uk.gov.hmrc.agentregistration.util.EmptyRequest
@@ -32,6 +33,7 @@ import scala.concurrent.Future
 @Singleton
 class ApplicationExpiryRunner @Inject() (
   applicationExpiryService: ApplicationExpiryService,
+  failedFixableExpiryService: FailedFixableExpiryService,
   emailServiceForExpiryReminders: EmailServiceForExpiryReminders,
   emailServiceForExpiredApplications: EmailServiceForExpiredApplications
 )(using ec: ExecutionContext)
@@ -39,6 +41,7 @@ extends RequestAwareLogging:
 
   val stages: Seq[Stage] = Seq(
     Stage(name = "ApplicationExpiryService.processExpiry", run = applicationExpiryService.processExpiry()),
+    Stage(name = "FailedFixableExpiryService.processExpiry", run = failedFixableExpiryService.processExpiry()),
     Stage(name = "EmailServiceForExpiryReminders.processEmails", run = emailServiceForExpiryReminders.processEmails()),
     Stage(name = "EmailServiceForExpiredApplications.processEmails", run = emailServiceForExpiredApplications.processEmails())
   )

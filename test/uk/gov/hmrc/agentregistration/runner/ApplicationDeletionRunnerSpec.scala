@@ -61,6 +61,12 @@ extends ISpec:
       deletedSuccessfully = true
     ),
     TestCase(
+      description = "sends the deletion email and deletes a failed fixable application in the same run",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.makeDueForDeletion,
+      emailSendSuccessfully = true,
+      deletedSuccessfully = true
+    ),
+    TestCase(
       description = "deletes the application even when the email service fails",
       agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDueForDeletion,
       emailSendSuccessfully = false,

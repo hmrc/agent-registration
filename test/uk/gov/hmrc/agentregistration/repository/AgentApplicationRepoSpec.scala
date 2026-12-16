@@ -658,6 +658,11 @@ extends ISpec:
       expectedFound = true
     ),
     FindTestCase(
+      description = "finds an Expired failed fixable application past its grace period",
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.makeDueForDeletion,
+      expectedFound = true
+    ),
+    FindTestCase(
       description = "does not find an Expired application with no verified email address",
       agentApplication = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdue.makeExpired.makeDueForDeletion,
       expectedFound = false
@@ -718,6 +723,16 @@ extends ISpec:
     FindTestCase(
       description = "does not find an Expired application still in the grace period",
       agentApplication = tdAll.agentApplicationScottishPartnership.afterStarted.makeOverdue.makeExpired,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "finds an Expired failed fixable application past its grace period",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.makeDueForDeletion,
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "does not find an Expired failed fixable application in its grace period",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired,
       expectedFound = false
     ),
     FindTestCase(

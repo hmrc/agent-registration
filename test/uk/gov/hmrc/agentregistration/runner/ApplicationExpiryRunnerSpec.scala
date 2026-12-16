@@ -59,9 +59,10 @@ extends ISpec:
     expectedAgentApplicationAfterRun: AgentApplication
   )
 
-  "stages lists the expiry, then the reminder emails, then the expired emails" in:
+  "stages lists the two expiries, then the reminder emails, then the expired emails" in:
     applicationExpiryRunner.stages.map(_.name) shouldBe Seq(
       "ApplicationExpiryService.processExpiry",
+      "FailedFixableExpiryService.processExpiry",
       "EmailServiceForExpiryReminders.processEmails",
       "EmailServiceForExpiredApplications.processEmails"
     )
@@ -106,3 +107,12 @@ extends ISpec:
 
       EmailStubs.verifySendEmail(count = 1)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
+
+  "run expires an overdue failed fixable application and sends no email" in:
+    val overdue: AgentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed
+    agentApplicationRepo.upsert(overdue).futureValue
+
+    applicationExpiryRunner.run().futureValue
+
+    EmailStubs.verifySendEmail(count = 0)
+    agentApplicationRepo.findById(overdue.agentApplicationId).futureValue.value shouldBe overdue.makeExpired
