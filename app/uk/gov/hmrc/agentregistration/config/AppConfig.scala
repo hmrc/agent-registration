@@ -38,9 +38,6 @@ class AppConfig @Inject() (
   val appName: String = configuration.get[String]("appName")
 
   val hmrcAsAgentEnrolment: Enrolment = Enrolment(key = "HMRC-AS-AGENT")
-  val desBaseUrl: String = servicesConfig.baseUrl("des")
-  val desEnvironment: String = servicesConfig.getString("microservice.services.des.environment")
-  val desAuthToken: String = servicesConfig.getString("microservice.services.des.authorization-token")
 
   val hipBaseUrl: String = servicesConfig.baseUrl("hip")
   val hipAuthToken: String = servicesConfig.getString("microservice.services.hip.authorization-token")
@@ -71,6 +68,3 @@ class AppConfig @Inject() (
 
   object InternalAuth:
     val isEnabled: Boolean = configuration.get[Boolean]("internal-auth.enabled")
-
-  object HipBusinessPartnerRecord:
-    val isEnabled: Boolean = configuration.get[Boolean]("hip-business-partner-record.enabled")
