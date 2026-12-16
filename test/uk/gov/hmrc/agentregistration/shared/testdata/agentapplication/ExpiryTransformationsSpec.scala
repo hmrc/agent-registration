@@ -18,12 +18,14 @@ package uk.gov.hmrc.agentregistration.shared.testdata.agentapplication
 
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
 import uk.gov.hmrc.agentregistration.shared.AgentApplicationLlp
 import uk.gov.hmrc.agentregistration.shared.AgentApplicationSoleTrader
 import uk.gov.hmrc.agentregistration.shared.ApplicationState
 import uk.gov.hmrc.agentregistration.shared.ApplicationState.*
 import uk.gov.hmrc.agentregistration.shared.BusinessType
+import uk.gov.hmrc.agentregistration.shared.risking.RiskingOutcomeApplication
 import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTransformations.*
 import uk.gov.hmrc.agentregistration.testsupport.UnitSpec
 import uk.gov.hmrc.agentregistration.testsupport.testdata.TdAll
@@ -219,12 +221,23 @@ extends UnitSpec:
         expired.postExpiryGracePeriodEndsAt.value shouldBe now.plus(postExpiryGracePeriod)
         expired.postExpiryGracePeriodEndsAt.value should be > now
 
+  "makeExpired expires a failed fixable application, keeping its submission and outcome" in:
+    agentApplicationsFailedFixable.foreach: failedFixable =>
+      withClue(s"businessType=${failedFixable.businessType}: "):
+        val lapsed: AgentApplication = failedFixable.makeCorrectiveActionLapsed
+        val expired: AgentApplication = lapsed.makeExpired
+        expired.expiredAt.value shouldBe now
+        expired.postExpiryGracePeriodEndsAt.value shouldBe now.plus(postExpiryGracePeriod)
+        expired.submittedAt shouldBe lapsed.submittedAt
+        expired.riskingOutcomeApplication shouldBe lapsed.riskingOutcomeApplication
+        expired.applicationState shouldBe Expired
+
   "makeExpired refuses an application that is not overdue" in:
     agentApplicationsHavingExpiryDate.foreach: havingExpiryDate =>
       withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
         refusalMessage(havingExpiryDate.makeExpired) should include("only an overdue application can be expired")
 
-  "makeExpired works only for overdue Started and GrsDataReceived applications" in:
+  "makeExpired works only for overdue applications" in:
     val refusal: String = "only an overdue application can be expired"
 
     ApplicationState.values.foreach: state =>
@@ -234,7 +247,8 @@ extends UnitSpec:
           case GrsDataReceived => tdAll.agentApplicationLlp.afterGrsDataReceived.makeOverdue.makeExpired.applicationState shouldBe Expired
           case SentForRisking => refusalMessage(tdAll.agentApplicationLlp.afterDeclarationSubmitted.makeExpired) should include(refusal)
           case SentToMinerva => refusalMessage(tdAll.agentApplicationLlp.afterSentToMinerva.makeExpired) should include(refusal)
-          case RiskingCompleted => refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedApproved.makeExpired) should include(refusal)
+          case RiskingCompleted =>
+            tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.applicationState shouldBe Expired
           case Expired => refusalMessage(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeExpired) should include(refusal)
 
   "makeExpiredEmailSent is expired with the expired email sent now" in:
@@ -254,7 +268,7 @@ extends UnitSpec:
       withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
         refusalMessage(havingExpiryDate.makeExpiredEmailSent) should include("only an overdue application can be expired")
 
-  "makeExpiredEmailSent works only for overdue Started and GrsDataReceived applications" in:
+  "makeExpiredEmailSent works only for overdue applications" in:
     val refusal: String = "only an overdue application can be expired"
 
     ApplicationState.values.foreach: state =>
@@ -264,7 +278,8 @@ extends UnitSpec:
           case GrsDataReceived => tdAll.agentApplicationLlp.afterGrsDataReceived.makeOverdue.makeExpiredEmailSent.applicationState shouldBe Expired
           case SentForRisking => refusalMessage(tdAll.agentApplicationLlp.afterDeclarationSubmitted.makeExpiredEmailSent) should include(refusal)
           case SentToMinerva => refusalMessage(tdAll.agentApplicationLlp.afterSentToMinerva.makeExpiredEmailSent) should include(refusal)
-          case RiskingCompleted => refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedApproved.makeExpiredEmailSent) should include(refusal)
+          case RiskingCompleted =>
+            tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpiredEmailSent.applicationState shouldBe Expired
           case Expired => refusalMessage(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeExpiredEmailSent) should include(refusal)
 
   "makeDueForDeletion puts the end of the grace period in the past, by moving the sweep rather than the end" in:
@@ -280,6 +295,18 @@ extends UnitSpec:
       withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
         val dueForDeletion: AgentApplication = havingExpiryDate.makeOverdue.makeExpired.makeDueForDeletion
         dueForDeletion.createdAt shouldBe dueForDeletion.expiredAt.value.minus(daysToSubmitApplication)
+
+  "makeDueForDeletion sets earlier dates on a failed fixable application" in:
+    agentApplicationsFailedFixable.foreach: failedFixable =>
+      withClue(s"businessType=${failedFixable.businessType}: "):
+        val dueForDeletion: AgentApplication = failedFixable.makeCorrectiveActionLapsed.makeExpired.makeDueForDeletion
+        dueForDeletion.postExpiryGracePeriodEndsAt.value should be < now
+        dueForDeletion.expiredAt.value shouldBe dueForDeletion.postExpiryGracePeriodEndsAt.value.minus(postExpiryGracePeriod)
+        correctiveActionExpiryDate(dueForDeletion) shouldBe tdAll.nowAsLocalDate.minusDays(46)
+        actualDecisionDate(dueForDeletion) shouldBe tdAll.nowAsLocalDate.minusDays(91)
+        dueForDeletion.submittedAt.value should be < startOfDay(actualDecisionDate(dueForDeletion))
+        dueForDeletion.createdAt should be < dueForDeletion.submittedAt.value
+        dueForDeletion.applicationState shouldBe Expired
 
   "makeDueForDeletion moves the emails already sent back with expiredAt" in:
     agentApplicationsHavingExpiryDate.foreach: havingExpiryDate =>
@@ -332,6 +359,44 @@ extends UnitSpec:
           case RiskingCompleted => refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedApproved.makeDeletionEmailSent) should include(refusal)
           case Expired => tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeDeletionEmailSent.applicationState shouldBe Expired
 
+  "the failed fixable applications are one of every business type" in:
+    agentApplicationsFailedFixable.map(_.businessType).toSet shouldBe BusinessType.values.toSet
+
+  "makeCorrectiveActionExpiringIn sets the expiry date the given time ahead" in:
+    agentApplicationsFailedFixable.foreach: failedFixable =>
+      withClue(s"businessType=${failedFixable.businessType}: "):
+        val expiringIn10Days: AgentApplication = failedFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(10))
+        correctiveActionExpiryDate(expiringIn10Days) shouldBe tdAll.nowAsLocalDate.plusDays(10)
+        actualDecisionDate(expiringIn10Days) shouldBe tdAll.nowAsLocalDate.minusDays(35)
+        expiringIn10Days.submittedAt.value should be < startOfDay(actualDecisionDate(expiringIn10Days))
+        expiringIn10Days.createdAt should be < expiringIn10Days.submittedAt.value
+        expiringIn10Days.applicationState shouldBe RiskingCompleted
+
+  "makeCorrectiveActionExpiringIn accepts no time left, the last day to act" in:
+    correctiveActionExpiryDate(
+      tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ZERO)
+    ) shouldBe tdAll.nowAsLocalDate
+
+  "makeCorrectiveActionExpiringIn refuses a negative time left" in:
+    refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(-1))) should include(
+      "cannot be negative"
+    )
+
+  "makeCorrectiveActionLapsed sets the expiry date to yesterday" in:
+    (agentApplicationsFailedFixable :+ tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable).foreach: failed =>
+      withClue(s"businessType=${failed.businessType} riskingOutcome=${failed.riskingOutcomeApplication}: "):
+        val lapsed: AgentApplication = failed.makeCorrectiveActionLapsed
+        correctiveActionExpiryDate(lapsed) shouldBe tdAll.nowAsLocalDate.minusDays(1)
+        actualDecisionDate(lapsed) shouldBe tdAll.nowAsLocalDate.minusDays(46)
+        lapsed.submittedAt.value should be < startOfDay(actualDecisionDate(lapsed))
+        lapsed.createdAt should be < lapsed.submittedAt.value
+        lapsed.applicationState shouldBe RiskingCompleted
+
+  "makeCorrectiveActionLapsed refuses an application that has not failed" in:
+    Seq(tdAll.agentApplicationLlp.afterDeclarationSubmitted, tdAll.agentApplicationLlp.afterRiskingCompletedApproved).foreach: notFailed =>
+      withClue(s"state=${notFailed.applicationState}: "):
+        refusalMessage(notFailed.makeCorrectiveActionLapsed) should include("only a failed application")
+
   "gives back the type it was given, so a transformed Llp is still an Llp" in:
     // the ascriptions are the test: were the type widened to AgentApplication, this would not compile
     val overdue: AgentApplicationLlp = tdAll.agentApplicationLlp.afterStarted.makeOverdue
@@ -377,6 +442,26 @@ extends UnitSpec:
     tdAll.agentApplicationScottishPartnership.afterStarted,
     tdAll.agentApplicationScottishPartnership.afterGrsDataReceived
   )
+
+  private lazy val agentApplicationsFailedFixable: Seq[AgentApplication] = Seq(
+    tdAll.agentApplicationSoleTrader.afterRiskingCompletedFixable,
+    tdAll.agentApplicationLimitedCompany.afterRiskingCompletedFixable,
+    tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedFixable,
+    tdAll.agentApplicationLlp.afterRiskingCompletedFixable,
+    tdAll.agentApplicationLimitedPartnership.afterRiskingCompletedFixable,
+    tdAll.agentApplicationScottishLimitedPartnership.afterRiskingCompletedFixable,
+    tdAll.agentApplicationScottishPartnership.afterRiskingCompletedFixable
+  )
+
+  private def correctiveActionExpiryDate(agentApplication: AgentApplication): LocalDate =
+    agentApplication.riskingOutcomeApplication.value match
+      case failedFixable: RiskingOutcomeApplication.FailedFixable => failedFixable.correctiveActionExpiryDate
+      case failedNonFixable: RiskingOutcomeApplication.FailedNonFixable => failedNonFixable.correctiveActionExpiryDate
+      case approved: RiskingOutcomeApplication.Approved => fail(s"an approved application has no corrective action expiry date: $approved")
+
+  private def actualDecisionDate(agentApplication: AgentApplication): LocalDate = agentApplication.riskingOutcomeApplication.value.actualDecisionDate
+
+  private def startOfDay(localDate: LocalDate): Instant = localDate.atStartOfDay(tdAll.zoneId).toInstant
 
   private def now: Instant = tdAll.now
 

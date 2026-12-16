@@ -117,6 +117,13 @@ object DataIntegrity:
   private def globalAsaEnrolmentCheckDeployed: Instant = Instant.parse("2026-06-15T13:57:00Z")
 
   private def violationsAfterSubmission(agentApplication: AgentApplication)(using state: ApplicationState): Seq[String] =
+    violationsInSubmittedDetails(agentApplication) ++
+      Seq(
+        requireThat(agentApplication.expiredEmailSentAt.isEmpty, s"expiredEmailSentAt should not be defined in $state state"),
+        requireThat(agentApplication.deletionEmailSentAt.isEmpty, s"deletionEmailSentAt should not be defined in $state state")
+      ).flatten
+
+  private def violationsInSubmittedDetails(agentApplication: AgentApplication)(using state: ApplicationState): Seq[String] =
     Seq(
       requireThat(agentApplication.applicationExpiresAt.isEmpty, s"applicationExpiresAt should not be defined in $state state"),
       requireThat(agentApplication.submittedAt.isDefined, s"submittedAt should be defined in $state state"),
@@ -133,9 +140,7 @@ object DataIntegrity:
         s"globalAsaEnrolmentCheckResult should be defined in $state state"
       ),
       requireThat(agentApplication.vrns.isDefined, s"vrns should be defined in $state state"),
-      requireThat(agentApplication.payeRefs.isDefined, s"payeRefs should be defined in $state state"),
-      requireThat(agentApplication.expiredEmailSentAt.isEmpty, s"expiredEmailSentAt should not be defined in $state state"),
-      requireThat(agentApplication.deletionEmailSentAt.isEmpty, s"deletionEmailSentAt should not be defined in $state state")
+      requireThat(agentApplication.payeRefs.isDefined, s"payeRefs should be defined in $state state")
     ).flatten
 
   private object FirstSubmission:
@@ -153,12 +158,32 @@ object DataIntegrity:
       violationsBeforeSubmission(agentApplication)
 
     private def whenExpired(agentApplication: AgentApplication): Seq[String] =
-      given state: ApplicationState = ApplicationState.Expired
+      given ApplicationState = ApplicationState.Expired
+      if agentApplication.isAfterSentForRisking
+      then violationsWhenExpiredAfterSubmission(agentApplication) ++ violationsInExpiryDetails(agentApplication)
+      else violationsWhenExpiredBeforeSubmission(agentApplication) ++ violationsInExpiryDetails(agentApplication)
+
+    private def violationsWhenExpiredBeforeSubmission(agentApplication: AgentApplication)(using state: ApplicationState): Seq[String] =
       Seq(
         requireThat(agentApplication.applicationExpiresAt.isEmpty, s"applicationExpiresAt should not be defined in $state state"),
-        requireThat(agentApplication.submittedAt.isEmpty, s"submittedAt should not be defined in $state state"),
         requireThat(agentApplication.riskingOutcomeApplication.isEmpty, s"riskingOutcomeApplication should not be defined in $state state"),
-        requireThat(agentApplication.riskingOutcomeEntity.isEmpty, s"riskingOutcomeEntity should not be defined in $state state"),
+        requireThat(agentApplication.riskingOutcomeEntity.isEmpty, s"riskingOutcomeEntity should not be defined in $state state")
+      ).flatten
+
+    private def violationsWhenExpiredAfterSubmission(agentApplication: AgentApplication)(using state: ApplicationState): Seq[String] =
+      violationsInSubmittedDetails(agentApplication) ++
+        Seq(
+          requireThat(isFailedFixable(agentApplication), s"riskingOutcomeApplication should be FailedFixable in $state state after submission"),
+          requireThat(agentApplication.riskingOutcomeEntity.isDefined, s"riskingOutcomeEntity should be defined in $state state after submission")
+        ).flatten
+
+    private def isFailedFixable(agentApplication: AgentApplication): Boolean =
+      agentApplication.riskingOutcomeApplication match
+        case Some(_: RiskingOutcomeApplication.FailedFixable) => true
+        case _ => false
+
+    private def violationsInExpiryDetails(agentApplication: AgentApplication)(using state: ApplicationState): Seq[String] =
+      Seq(
         requireThat(agentApplication.postExpiryGracePeriodEndsAt.isDefined, s"postExpiryGracePeriodEndsAt should be defined in $state state"),
         requireThat(agentApplication.expiredAt.isDefined, s"expiredAt should be defined in $state state"),
         requireThat(expiredBeforeGracePeriodEnds(agentApplication), s"expiredAt should not be after postExpiryGracePeriodEndsAt in $state state"),
