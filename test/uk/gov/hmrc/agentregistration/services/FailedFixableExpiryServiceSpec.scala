@@ -16,14 +16,21 @@
 
 package uk.gov.hmrc.agentregistration.services
 
+import play.api.libs.json.Json
 import play.api.mvc.RequestHeader
+import uk.gov.hmrc.agentregistration.audit.ApplicationExpired.ExpiryReason
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
 import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTransformations.*
 import uk.gov.hmrc.agentregistration.testsupport.ISpec
+import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.AuditStubs
 
 class FailedFixableExpiryServiceSpec
 extends ISpec:
+
+  override protected def configOverrides: Map[String, Any] = Map[String, Any](
+    "auditing.enabled" -> true
+  )
 
   private lazy val failedFixableExpiryService: FailedFixableExpiryService = app.injector.instanceOf[FailedFixableExpiryService]
   private lazy val agentApplicationRepo: AgentApplicationRepo = app.injector.instanceOf[AgentApplicationRepo]
@@ -31,9 +38,18 @@ extends ISpec:
   private given RequestHeader = tdAll.fakeBackendRequest
 
   "processExpiry expires an overdue failed fixable application, starting the grace period now" in:
+    AuditStubs.stubAuditWrite()
     val overdue: AgentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed
     agentApplicationRepo.upsert(overdue).futureValue
 
     failedFixableExpiryService.processExpiry().futureValue
 
     agentApplicationRepo.findById(overdue.agentApplicationId).futureValue.value shouldBe overdue.makeExpired
+    eventually:
+      AuditStubs.verifyAuditSent(
+        auditType = "ApplicationExpired",
+        detail = Json.obj(
+          "applicationReference" -> overdue.applicationReference.value,
+          "expiryReason" -> ExpiryReason.FixableFailuresNotResubmitted.toString
+        )
+      )
