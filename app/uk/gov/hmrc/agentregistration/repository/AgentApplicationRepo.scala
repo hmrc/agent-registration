@@ -94,28 +94,36 @@ extends Repo[AgentApplicationId, AgentApplication](
     .toFuture()
     .map(_ => ())
 
-  def expireUnsubmittedApplications(): Future[Long] =
+  /** Because we want to audit which applications have been expired, we return the list of application references.
+    */
+  def expireUnsubmittedApplications(): Future[Seq[ApplicationReference]] =
     val now: Instant = Instant.now(clock)
     val postExpiryGracePeriodEndsAt: Instant = now.plus(appConfig.postExpiryGracePeriod.toJava)
+    val filter: Bson = Filters.and(
+      Filters.in(
+        FieldNames.applicationState,
+        ApplicationState.Started.toString,
+        ApplicationState.GrsDataReceived.toString
+      ),
+      Filters.lt(FieldNames.applicationExpiresAt, BsonDateTime(now.toEpochMilli))
+    )
     collection
-      .updateMany(
-        filter = Filters.and(
-          Filters.in(
-            FieldNames.applicationState,
-            ApplicationState.Started.toString,
-            ApplicationState.GrsDataReceived.toString
-          ),
-          Filters.lt(FieldNames.applicationExpiresAt, BsonDateTime(now.toEpochMilli))
-        ),
-        update = Updates.combine(
-          Updates.set(FieldNames.applicationState, ApplicationState.Expired.toString),
-          Updates.set(FieldNames.expiredAt, BsonDateTime(now.toEpochMilli)),
-          Updates.set(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(postExpiryGracePeriodEndsAt.toEpochMilli)),
-          Updates.unset(FieldNames.applicationExpiresAt)
-        )
-      )
+      .find(filter)
       .toFuture()
-      .map(_.getModifiedCount)
+      .flatMap: applications =>
+        val applicationReferences: Seq[ApplicationReference] = applications.map(_.applicationReference)
+        collection
+          .updateMany(
+            filter = Filters.in(FieldNames.applicationReference, applicationReferences.map(_.value)*),
+            update = Updates.combine(
+              Updates.set(FieldNames.applicationState, ApplicationState.Expired.toString),
+              Updates.set(FieldNames.expiredAt, BsonDateTime(now.toEpochMilli)),
+              Updates.set(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(postExpiryGracePeriodEndsAt.toEpochMilli)),
+              Updates.unset(FieldNames.applicationExpiresAt)
+            )
+          )
+          .toFuture()
+          .map(_ => applicationReferences)
 
   def findUnsubmittedApplicationsForExpiryReminderEmail(): Future[Seq[AgentApplication]] =
     val now: Instant = Instant.now(clock)

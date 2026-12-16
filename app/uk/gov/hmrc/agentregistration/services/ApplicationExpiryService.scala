@@ -17,6 +17,8 @@
 package uk.gov.hmrc.agentregistration.services
 
 import play.api.mvc.RequestHeader
+import uk.gov.hmrc.agentregistration.audit.ApplicationExpired.ExpiryReason
+import uk.gov.hmrc.agentregistration.audit.AuditService
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.util.RequestAwareLogging
 
@@ -27,7 +29,8 @@ import scala.concurrent.Future
 
 @Singleton
 class ApplicationExpiryService @Inject() (
-  agentApplicationRepo: AgentApplicationRepo
+  agentApplicationRepo: AgentApplicationRepo,
+  auditService: AuditService
 )(using ExecutionContext)
 extends RequestAwareLogging:
 
@@ -35,5 +38,11 @@ extends RequestAwareLogging:
     logger.info("Expiring unsubmitted applications: Started...")
     agentApplicationRepo
       .expireUnsubmittedApplications()
-      .map: modifiedCount =>
-        logger.info(s"Expiring unsubmitted applications: marked $modifiedCount as Expired DONE")
+      .map: applicationReferences =>
+        logger.info(s"Expiring unsubmitted applications: marked ${applicationReferences.size} as Expired DONE")
+        applicationReferences.foreach { applicationReference =>
+          auditService.auditApplicationExpiry(
+            applicationReference = applicationReference,
+            expiryReason = ExpiryReason.NotSubmitted
+          )
+        }

@@ -23,6 +23,8 @@ import uk.gov.hmrc.common.shared.util.SafeEquals.===
 
 extension (agentApplication: AgentApplication)
 
+  def isExpired: Boolean = agentApplication.applicationState === ApplicationState.Expired
+
   def hasCheckPassed: Boolean =
 
     val refusalToDealWithCheckResultPassed: Boolean =
