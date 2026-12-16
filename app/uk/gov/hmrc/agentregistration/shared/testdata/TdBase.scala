@@ -214,7 +214,7 @@ trait TdBase { dependencies: (TdTime & TdAgentApplicationTime) =>
     postalCode = Some("W1 8LT"),
     countryCode = "GB"
   )
-  def bprRegisteredAddress: DesBusinessAddress = DesBusinessAddress(
+  def bprRegisteredAddress: HipBusinessAddress = HipBusinessAddress(
     addressLine1 = "Registered Line 1",
     addressLine2 = Some("Registered Line 2"),
     addressLine3 = None,

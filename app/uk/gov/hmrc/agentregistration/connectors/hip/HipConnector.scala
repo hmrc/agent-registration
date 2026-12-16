@@ -21,10 +21,9 @@ import play.api.libs.json.*
 import play.api.libs.ws.WSBodyWritables.writeableOf_JsValue
 import play.api.mvc.RequestHeader
 import uk.gov.hmrc.agentregistration.config.AppConfig
-import uk.gov.hmrc.agentregistration.connectors.des.BusinessPartnerRecordRequest
 import uk.gov.hmrc.agentregistration.shared.Arn
 import uk.gov.hmrc.agentregistration.shared.BusinessPartnerRecordResponse
-import uk.gov.hmrc.agentregistration.shared.DesBusinessAddress
+import uk.gov.hmrc.agentregistration.shared.HipBusinessAddress
 import uk.gov.hmrc.agentregistration.shared.Nino
 import uk.gov.hmrc.agentregistration.shared.PayeRef
 import uk.gov.hmrc.agentregistration.shared.UcrIdentifiers
@@ -153,7 +152,7 @@ class HipConnector @Inject() (
               }
             },
           address =
-            (innerJson \ "address").validate[DesBusinessAddress] match {
+            (innerJson \ "address").validate[HipBusinessAddress] match {
               case JsSuccess(value, _) => value
               case JsError(_) => throw new Exception("HIP response has a bad address format")
             },
