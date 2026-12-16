@@ -160,6 +160,7 @@ extends Repo[AgentApplicationId, AgentApplication](
       .find(
         filter = Filters.and(
           Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
+          Filters.exists(FieldNames.submittedAt, false),
           Filters.gte(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli)),
           Filters.exists(FieldNames.expiredEmailSentAt, false),
           hasVerifiedEmailAddress

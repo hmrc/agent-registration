@@ -36,3 +36,4 @@ object FieldNames:
   val postExpiryGracePeriodEndsAt: String = "postExpiryGracePeriodEndsAt"
   val riskingOutcomeApplicationCorrectiveActionExpiryDate: String = "riskingOutcomeApplication.correctiveActionExpiryDate"
   val riskingOutcomeApplicationOutcome: String = "riskingOutcomeApplication.outcome"
+  val submittedAt: String = "submittedAt"

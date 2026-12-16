@@ -204,7 +204,7 @@ extends ISpec:
   private val bsonDateFieldNames: Seq[String] = Seq(
     FieldNames.createdAt,
     FieldNames.applicationExpiresAt,
-    "submittedAt",
+    FieldNames.submittedAt,
     "riskingOutcomeApplication.actualDecisionDate",
     "riskingOutcomeApplication.reSubmittedAt",
     "riskingOutcomeApplication.correctiveActionExpiryDate",
@@ -289,7 +289,7 @@ extends ISpec:
     DateQueryCase(
       description = "a submitted application",
       record = tdAll.agentApplicationLlp.afterDeclarationSubmitted,
-      fieldName = "submittedAt",
+      fieldName = FieldNames.submittedAt,
       storedInstant = tdAll.submittedAt
     ),
     DateQueryCase(
@@ -612,6 +612,11 @@ extends ISpec:
     FindTestCase(
       description = "does not find an Expired application already sent the expired email",
       agentApplication = tdAll.agentApplicationLimitedPartnership.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find an Expired failed fixable application",
+      agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired,
       expectedFound = false
     )
   )
