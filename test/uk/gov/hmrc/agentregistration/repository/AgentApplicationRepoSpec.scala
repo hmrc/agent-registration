@@ -112,6 +112,17 @@ extends ISpec:
     repo.expireUnsubmittedApplications().futureValue shouldBe 0L withClue
       "a second run has nothing left to expire"
 
+  expireFailedFixableApplicationsTestCases.foreach: testCase =>
+    s"expireFailedFixableApplications ${testCase.description}" in:
+      repo.upsert(testCase.agentApplication).futureValue
+
+      repo.expireFailedFixableApplications().futureValue shouldBe testCase.expectedModifiedCount
+
+      repo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
+
+  "expireFailedFixableApplications test cases contain all business types" in:
+    expireFailedFixableApplicationsTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
+
   findExpiredReadyForExpiredEmailTestCases.foreach: testCase =>
     s"findExpiredReadyForExpiredEmail ${testCase.description}" in:
       repo.upsert(testCase.agentApplication).futureValue
@@ -411,7 +422,6 @@ extends ISpec:
       agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterContactDetailsComplete.makeOverdueBy(Duration.ofSeconds(1)),
       expectedFound = false
     ),
-    // TODO: confirm with BA whether a long overdue application should be sent the reminder before it expires
     FindTestCase(
       description = "does not find an application whose expiry date passed long ago",
       agentApplication = tdAll.agentApplicationScottishPartnership.afterContactDetailsComplete.makeLongOverdue,
@@ -485,6 +495,71 @@ extends ISpec:
       agentApplication = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdueBy(Duration.ofHours(1)),
       expectedModifiedCount = 1L,
       expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdueBy(Duration.ofHours(1)).makeExpired
+    )
+  )
+
+  private lazy val expireFailedFixableApplicationsTestCases: Seq[UpdateTestCase] = Seq(
+    UpdateTestCase(
+      description = "expires a failed fixable application due yesterday",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed,
+      expectedModifiedCount = 1L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired
+    ),
+    UpdateTestCase(
+      description = "does not expire a failed fixable application due today",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ZERO),
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedCompany.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ZERO)
+    ),
+    UpdateTestCase(
+      description = "does not expire a failed fixable application due tomorrow",
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(1)),
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(
+        Duration.ofDays(1)
+      )
+    ),
+    UpdateTestCase(
+      description = "does not expire a failed non-fixable application",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationSoleTrader.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed
+    ),
+    UpdateTestCase(
+      description = "does not expire an approved application",
+      agentApplication = tdAll.agentApplicationScottishPartnership.afterRiskingCompletedApproved,
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationScottishPartnership.afterRiskingCompletedApproved
+    ),
+    UpdateTestCase(
+      description = "does not expire an overdue Started application",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterStarted.makeOverdue,
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedCompany.afterStarted.makeOverdue
+    ),
+    UpdateTestCase(
+      description = "does not expire an overdue GrsDataReceived application",
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterGrsDataReceived.makeOverdue,
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationGeneralPartnership.afterGrsDataReceived.makeOverdue
+    ),
+    UpdateTestCase(
+      description = "does not expire a resubmitted SentForRisking application",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterResubmitted.makeCorrectiveActionLapsed,
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedPartnership.afterResubmitted.makeCorrectiveActionLapsed
+    ),
+    UpdateTestCase(
+      description = "does not expire a resubmitted SentToMinerva application",
+      agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterResubmittedSentToMinerva.makeCorrectiveActionLapsed,
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationScottishLimitedPartnership.afterResubmittedSentToMinerva.makeCorrectiveActionLapsed
+    ),
+    UpdateTestCase(
+      description = "does not change an Expired application",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired,
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedPartnership.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired
     )
   )
 
@@ -647,7 +722,7 @@ extends ISpec:
     ),
     FindTestCase(
       description = "does not find a RiskingCompleted application failed fixable",
-      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable,
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed,
       expectedFound = false
     ),
     FindTestCase(

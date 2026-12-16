@@ -21,6 +21,7 @@ import play.api.libs.json.Json
 import play.api.mvc.Request
 import uk.gov.hmrc.agentregistration.config.AppConfig
 import uk.gov.hmrc.agentregistration.repository.providedetails.llp.IndividualProvidedDetailsRepo
+import uk.gov.hmrc.agentregistration.shared.AgentApplication
 import uk.gov.hmrc.agentregistration.shared.ApplicationState
 import uk.gov.hmrc.agentregistration.shared.PersonReference
 import uk.gov.hmrc.agentregistration.shared.individual.IndividualProvidedDetailsId
@@ -454,6 +455,37 @@ extends ControllerSpec:
       "corrected outcome must override the stale FailedNonFixable outcome"
     corrected.riskingOutcomeEntity shouldBe Some(RiskingOutcomeEntity.Approved) withClue
       "corrected entity outcome must override the stale FailedNonFixable entity"
+    AuthStubs.verifyInternalAuth()
+
+  "receiveRiskingOutcome sets a new expiry date when a resubmitted application fails again" in:
+    AuthStubs.stubInternalAuth()
+    given Request[?] = tdAll.backendRequest
+    val resubmitted: AgentApplication = tdAll.agentApplicationLlp.afterResubmitted
+    agentApplicationRepo.upsert(resubmitted).futureValue
+    individualProvidedDetailsRepo.upsert(tdAll.providedDetails.afterFinished).futureValue
+    agentApplicationRepo.findByApplicationReference(resubmitted.applicationReference).futureValue.value shouldBe resubmitted withClue "sanity check"
+    val failedFixableAgain: RiskingOutcomeRequest = emptyFailuresRequest.copy(
+      applicationOutcome = RiskingOutcome.FailedFixable,
+      entityOutcome = RiskingOutcome.FailedFixable,
+      entityFailures = Seq(EntityFailure._4._1)
+    )
+
+    val response: HttpResponse =
+      httpClient
+        .post(url"$baseUrl/agent-registration/risking-updates/risking-outcome/${resubmitted.applicationReference.value}")
+        .withBody(Json.toJson(failedFixableAgain))
+        .execute[HttpResponse]
+        .futureValue
+
+    response.status shouldBe Status.OK
+    val expectedRiskingOutcomeApplication: RiskingOutcomeApplication = RiskingOutcomeApplication.FailedFixable(
+      actualDecisionDate = emailsSentAtLocalDate,
+      correctiveActionExpiryDate = expectedCorrectiveActionExpiryDate,
+      reSubmittedAt = None
+    )
+    val updatedApplication: AgentApplication = agentApplicationRepo.findByApplicationReference(resubmitted.applicationReference).futureValue.value
+    updatedApplication.applicationState shouldBe ApplicationState.RiskingCompleted
+    updatedApplication.riskingOutcomeApplication shouldBe Some(expectedRiskingOutcomeApplication)
     AuthStubs.verifyInternalAuth()
 
   "receiveRiskingOutcome applies the outcome even when the application is in an unexpected state (e.g. Started) — the anomaly is logged as a warning so ops can investigate, but the update is not silently dropped" in:

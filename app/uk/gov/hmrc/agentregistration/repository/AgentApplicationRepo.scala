@@ -39,6 +39,7 @@ import uk.gov.hmrc.mongo.play.json.Codecs
 
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import scala.concurrent.ExecutionContext
@@ -96,17 +97,34 @@ extends Repo[AgentApplicationId, AgentApplication](
 
   def expireUnsubmittedApplications(): Future[Long] =
     val now: Instant = Instant.now(clock)
+    expireApplications(
+      filter = Filters.and(
+        Filters.in(
+          FieldNames.applicationState,
+          ApplicationState.Started.toString,
+          ApplicationState.GrsDataReceived.toString
+        ),
+        Filters.lt(FieldNames.applicationExpiresAt, BsonDateTime(now.toEpochMilli))
+      )
+    )
+
+  def expireFailedFixableApplications(): Future[Long] =
+    val today: LocalDate = Instant.now(clock).atZone(AppConfig.zoneId).toLocalDate
+    val startOfToday: Instant = today.atStartOfDay(AppConfig.zoneId).toInstant
+    expireApplications(
+      filter = Filters.and(
+        Filters.eq(FieldNames.applicationState, ApplicationState.RiskingCompleted.toString),
+        Filters.eq(FieldNames.riskingOutcomeApplicationOutcome, RiskingOutcome.FailedFixable.toString),
+        Filters.lt(FieldNames.riskingOutcomeApplicationCorrectiveActionExpiryDate, BsonDateTime(startOfToday.toEpochMilli))
+      )
+    )
+
+  private def expireApplications(filter: Bson): Future[Long] =
+    val now: Instant = Instant.now(clock)
     val postExpiryGracePeriodEndsAt: Instant = now.plus(appConfig.postExpiryGracePeriod.toJava)
     collection
       .updateMany(
-        filter = Filters.and(
-          Filters.in(
-            FieldNames.applicationState,
-            ApplicationState.Started.toString,
-            ApplicationState.GrsDataReceived.toString
-          ),
-          Filters.lt(FieldNames.applicationExpiresAt, BsonDateTime(now.toEpochMilli))
-        ),
+        filter = filter,
         update = Updates.combine(
           Updates.set(FieldNames.applicationState, ApplicationState.Expired.toString),
           Updates.set(FieldNames.expiredAt, BsonDateTime(now.toEpochMilli)),
