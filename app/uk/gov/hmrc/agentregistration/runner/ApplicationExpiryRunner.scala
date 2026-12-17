@@ -17,10 +17,11 @@
 package uk.gov.hmrc.agentregistration.runner
 
 import play.api.mvc.RequestHeader
-import uk.gov.hmrc.agentregistration.services.ApplicationExpiryService
 import uk.gov.hmrc.agentregistration.services.FailedFixableExpiryService
-import uk.gov.hmrc.agentregistration.services.email.EmailServiceForExpiredApplications
-import uk.gov.hmrc.agentregistration.services.email.EmailServiceForExpiryReminders
+import uk.gov.hmrc.agentregistration.services.UnsubmittedExpiryService
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForFailedFixableExpired
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedExpired
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedReminder
 import uk.gov.hmrc.agentregistration.util.EmptyRequest
 import uk.gov.hmrc.agentregistration.shared.util.ProcessInSequence
 import uk.gov.hmrc.agentregistration.util.RequestAwareLogging
@@ -32,18 +33,20 @@ import scala.concurrent.Future
 
 @Singleton
 class ApplicationExpiryRunner @Inject() (
-  applicationExpiryService: ApplicationExpiryService,
+  unsubmittedExpiryService: UnsubmittedExpiryService,
   failedFixableExpiryService: FailedFixableExpiryService,
-  emailServiceForExpiryReminders: EmailServiceForExpiryReminders,
-  emailServiceForExpiredApplications: EmailServiceForExpiredApplications
+  emailServiceForUnsubmittedReminder: EmailServiceForUnsubmittedReminder,
+  emailServiceForUnsubmittedExpired: EmailServiceForUnsubmittedExpired,
+  emailServiceForFailedFixableExpired: EmailServiceForFailedFixableExpired
 )(using ec: ExecutionContext)
 extends RequestAwareLogging:
 
   val stages: Seq[Stage] = Seq(
-    Stage(name = "ApplicationExpiryService.processExpiry", run = applicationExpiryService.processExpiry()),
+    Stage(name = "UnsubmittedExpiryService.processExpiry", run = unsubmittedExpiryService.processExpiry()),
     Stage(name = "FailedFixableExpiryService.processExpiry", run = failedFixableExpiryService.processExpiry()),
-    Stage(name = "EmailServiceForExpiryReminders.processEmails", run = emailServiceForExpiryReminders.processEmails()),
-    Stage(name = "EmailServiceForExpiredApplications.processEmails", run = emailServiceForExpiredApplications.processEmails())
+    Stage(name = "EmailServiceForUnsubmittedReminder.processEmails", run = emailServiceForUnsubmittedReminder.processEmails()),
+    Stage(name = "EmailServiceForUnsubmittedExpired.processEmails", run = emailServiceForUnsubmittedExpired.processEmails()),
+    Stage(name = "EmailServiceForFailedFixableExpired.processEmails", run = emailServiceForFailedFixableExpired.processEmails())
   )
 
   def run(): Future[Unit] =

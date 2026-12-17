@@ -37,7 +37,7 @@ import scala.concurrent.Future
 import scala.jdk.DurationConverters.*
 
 @Singleton
-class EmailServiceForExpiryReminders @Inject() (
+class EmailServiceForUnsubmittedReminder @Inject() (
   emailConnector: EmailConnector,
   agentApplicationRepo: AgentApplicationRepo,
   appConfig: AppConfig,

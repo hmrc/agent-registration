@@ -30,8 +30,8 @@ import uk.gov.hmrc.agentregistration.runner.ApplicationDeletionRunner
 import uk.gov.hmrc.agentregistration.runner.ApplicationExpiryRunner
 import uk.gov.hmrc.agentregistration.services.email.EmailRecipient
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForDeletedApplications
-import uk.gov.hmrc.agentregistration.services.email.EmailServiceForExpiredApplications
-import uk.gov.hmrc.agentregistration.services.email.EmailServiceForExpiryReminders
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedExpired
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedReminder
 import uk.gov.hmrc.agentregistration.testonly.models.ApplicationEmails
 import uk.gov.hmrc.agentregistration.shared.*
 import uk.gov.hmrc.agentregistration.shared.AgentApplicationFormat.restFormat
@@ -54,8 +54,8 @@ class TestApplicationController @Inject() (
   individualProvidedDetailsRepo: IndividualProvidedDetailsRepo,
   applicationExpiryRunner: ApplicationExpiryRunner,
   applicationDeletionRunner: ApplicationDeletionRunner,
-  emailServiceForExpiryReminders: EmailServiceForExpiryReminders,
-  emailServiceForExpiredApplications: EmailServiceForExpiredApplications,
+  emailServiceForUnsubmittedReminder: EmailServiceForUnsubmittedReminder,
+  emailServiceForUnsubmittedExpired: EmailServiceForUnsubmittedExpired,
   emailServiceForDeletedApplications: EmailServiceForDeletedApplications,
   testMongoCleanup: TestMongoCleanup
 )
@@ -137,12 +137,12 @@ extends BackendController(cc):
         for
           emailRecipient <- maybeEmailRecipient
           _ <- agentApplication.applicationExpiresAt
-        yield emailServiceForExpiryReminders.makeSendEmailRequest(agentApplication, emailRecipient),
+        yield emailServiceForUnsubmittedReminder.makeSendEmailRequest(agentApplication, emailRecipient),
       expired =
         for
           emailRecipient <- maybeEmailRecipient
           _ <- agentApplication.postExpiryGracePeriodEndsAt
-        yield emailServiceForExpiredApplications.makeSendEmailRequest(agentApplication, emailRecipient),
+        yield emailServiceForUnsubmittedExpired.makeSendEmailRequest(agentApplication, emailRecipient),
       deleted = maybeEmailRecipient.map(emailRecipient => emailServiceForDeletedApplications.makeSendEmailRequest(agentApplication, emailRecipient))
     )
 

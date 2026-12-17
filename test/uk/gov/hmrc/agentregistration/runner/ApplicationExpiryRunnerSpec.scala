@@ -51,6 +51,15 @@ extends ISpec:
     )
   )
 
+  private def expectedFailedFixableExpiredEmail(agentApplication: AgentApplication): SendEmailRequest = SendEmailRequest(
+    to = Seq(tdAll.applicantEmailAddress),
+    templateId = EmailTemplateId.ApplicationFixableFailureExpired,
+    parameters = Map(
+      "agentName" -> tdAll.applicantName.value,
+      "applicationRef" -> agentApplication.applicationReference.value
+    )
+  )
+
   private final case class TestCase(
     description: String,
     agentApplication: AgentApplication,
@@ -61,10 +70,11 @@ extends ISpec:
 
   "stages lists the two expiries, then the reminder emails, then the expired emails" in:
     applicationExpiryRunner.stages.map(_.name) shouldBe Seq(
-      "ApplicationExpiryService.processExpiry",
+      "UnsubmittedExpiryService.processExpiry",
       "FailedFixableExpiryService.processExpiry",
-      "EmailServiceForExpiryReminders.processEmails",
-      "EmailServiceForExpiredApplications.processEmails"
+      "EmailServiceForUnsubmittedReminder.processEmails",
+      "EmailServiceForUnsubmittedExpired.processEmails",
+      "EmailServiceForFailedFixableExpired.processEmails"
     )
 
   Seq(
@@ -90,6 +100,13 @@ extends ISpec:
       expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeLongOverdue.makeExpiredEmailSent
     ),
     TestCase(
+      description = "expires a failed fixable application and sends its expired email in the same run",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed,
+      emailSendSuccessfully = true,
+      expectedEmail = expectedFailedFixableExpiredEmail(tdAll.agentApplicationLlp.afterRiskingCompletedFixable),
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpiredEmailSent
+    ),
+    TestCase(
       description = "expires the application, with no expired email recorded, when the email service fails, so the next run retries",
       agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue,
       emailSendSuccessfully = false,
@@ -107,12 +124,3 @@ extends ISpec:
 
       EmailStubs.verifySendEmail(count = 1)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
-
-  "run expires an overdue failed fixable application and sends no email" in:
-    val overdue: AgentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed
-    agentApplicationRepo.upsert(overdue).futureValue
-
-    applicationExpiryRunner.run().futureValue
-
-    EmailStubs.verifySendEmail(count = 0)
-    agentApplicationRepo.findById(overdue.agentApplicationId).futureValue.value shouldBe overdue.makeExpired

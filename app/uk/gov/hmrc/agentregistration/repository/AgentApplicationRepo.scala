@@ -154,13 +154,27 @@ extends Repo[AgentApplicationId, AgentApplication](
       )
       .toFuture()
 
-  def findExpiredReadyForExpiredEmail(): Future[Seq[AgentApplication]] =
+  def findUnsubmittedForExpiredEmail(): Future[Seq[AgentApplication]] =
     val now: Instant = Instant.now(clock)
     collection
       .find(
         filter = Filters.and(
           Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
           Filters.exists(FieldNames.submittedAt, false),
+          Filters.gte(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli)),
+          Filters.exists(FieldNames.expiredEmailSentAt, false),
+          hasVerifiedEmailAddress
+        )
+      )
+      .toFuture()
+
+  def findFailedFixableForExpiredEmail(): Future[Seq[AgentApplication]] =
+    val now: Instant = Instant.now(clock)
+    collection
+      .find(
+        filter = Filters.and(
+          Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
+          Filters.eq(FieldNames.riskingOutcomeApplicationOutcome, RiskingOutcome.FailedFixable.toString),
           Filters.gte(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli)),
           Filters.exists(FieldNames.expiredEmailSentAt, false),
           hasVerifiedEmailAddress

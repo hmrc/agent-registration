@@ -61,7 +61,6 @@ object ExpiryTransformations:
         )
         .assertDataIntegrity()
 
-    /** In the window `EmailServiceForExpiryReminders` queries: the deadline between now and the end of the reminder period. */
     def makeDueForExpiry: A = agentApplication.makeExpiringIn(expiryReminderPeriod)
 
     def makeExpiryReminderEmailSent: A = agentApplication
@@ -86,7 +85,6 @@ object ExpiryTransformations:
         )
         .assertDataIntegrity()
 
-    /** The reminder job ran while the deadline was still ahead, so the reminder went out the reminder period before it. */
     def makeOverdue: A =
       val overdue: A = agentApplication.makeOverdueBy(overdueBy)
       overdue
@@ -95,7 +93,6 @@ object ExpiryTransformations:
         )
         .assertDataIntegrity()
 
-    /** Overdue beyond the grace period, as found when the expiry job was first deployed. No reminder: the reminder job only picks up deadlines still ahead. */
     def makeLongOverdue: A = agentApplication.makeOverdueBy(postExpiryGracePeriod.plus(overdueBy))
 
     def makeExpired: A =
@@ -185,7 +182,6 @@ object ExpiryTransformations:
           case a: AgentApplicationScottishPartnership => a.copy(riskingOutcomeApplication = riskingOutcomeApplication)
       withOutcomeChanged.asInstanceOf[A]
 
-    /** The cast is safe: each branch copies its matched class, preserving the input type. The compiler cannot see this because `copy` returns its own class. */
     @SuppressWarnings(Array("org.wartremover.warts.AsInstanceOf"))
     private def withTimes(
       createdAt: Instant = agentApplication.createdAt,

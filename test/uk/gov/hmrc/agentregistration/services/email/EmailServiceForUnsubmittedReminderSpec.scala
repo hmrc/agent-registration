@@ -25,21 +25,22 @@ import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTran
 import uk.gov.hmrc.agentregistration.testsupport.ISpec
 import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.EmailStubs
 
-class EmailServiceForExpiredApplicationsSpec
+class EmailServiceForUnsubmittedReminderSpec
 extends ISpec:
 
-  private lazy val emailServiceForExpiredApplications: EmailServiceForExpiredApplications = app.injector.instanceOf[EmailServiceForExpiredApplications]
+  private lazy val emailServiceForUnsubmittedReminder: EmailServiceForUnsubmittedReminder = app.injector.instanceOf[EmailServiceForUnsubmittedReminder]
   private lazy val agentApplicationRepo: AgentApplicationRepo = app.injector.instanceOf[AgentApplicationRepo]
 
   private given RequestHeader = tdAll.fakeBackendRequest
 
   private def expectedEmail(agentApplication: AgentApplication): SendEmailRequest = SendEmailRequest(
     to = Seq(tdAll.applicantEmailAddress),
-    templateId = EmailTemplateId.ApplicationExpired,
+    templateId = EmailTemplateId.ApplicationExpiryReminder,
     parameters = Map(
       "agentName" -> tdAll.applicantName.value,
       "applicationRef" -> agentApplication.applicationReference.value,
-      "deletionDate" -> "9 January 2060"
+      "expiryDate" -> "5 December 2059",
+      "deletionDate" -> "19 January 2060"
     )
   )
 
@@ -52,16 +53,16 @@ extends ISpec:
 
   Seq(
     TestCase(
-      description = "sends the expired email to the verified applicant email and records it as sent",
-      agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpired,
+      description = "sends the reminder to the verified applicant email and records it as sent",
+      agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeDueForExpiry,
       emailSendSuccessfully = true,
-      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeExpiryReminderEmailSent
     ),
     TestCase(
-      description = "does not record the expired email as sent when the email service fails, so it is retried on the next run",
-      agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpired,
+      description = "does not record the reminder as sent when the email service fails, so it is retried on the next run",
+      agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeDueForExpiry,
       emailSendSuccessfully = false,
-      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpired
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeDueForExpiry
     )
   ).foreach: testCase =>
     s"processEmails ${testCase.description}" in:
@@ -70,18 +71,18 @@ extends ISpec:
       else EmailStubs.stubSendEmailFailure(expectedEmail(testCase.agentApplication))
       agentApplicationRepo.upsert(testCase.agentApplication).futureValue
 
-      emailServiceForExpiredApplications.processEmails().futureValue
+      emailServiceForUnsubmittedReminder.processEmails().futureValue
 
       EmailStubs.verifySendEmail(count = 1)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
 
-  "processEmails sends the expired email to the verified applicant email when the verified agent email is different" in:
-    val expired: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeOverdue.makeExpired
-    val expiredEmailSent: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeOverdue.makeExpiredEmailSent
-    EmailStubs.stubSendEmail(expectedEmail(expired))
-    agentApplicationRepo.upsert(expired).futureValue
+  "processEmails sends the reminder to the verified applicant email when the verified agent email is different" in:
+    val dueForExpiry: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeDueForExpiry
+    val expiryReminderEmailSent: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeExpiryReminderEmailSent
+    EmailStubs.stubSendEmail(expectedEmail(dueForExpiry))
+    agentApplicationRepo.upsert(dueForExpiry).futureValue
 
-    emailServiceForExpiredApplications.processEmails().futureValue
+    emailServiceForUnsubmittedReminder.processEmails().futureValue
 
     EmailStubs.verifySendEmail(count = 1)
-    agentApplicationRepo.findById(expired.agentApplicationId).futureValue.value shouldBe expiredEmailSent
+    agentApplicationRepo.findById(dueForExpiry.agentApplicationId).futureValue.value shouldBe expiryReminderEmailSent

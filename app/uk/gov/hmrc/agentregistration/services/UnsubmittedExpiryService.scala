@@ -26,7 +26,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 @Singleton
-class ApplicationExpiryService @Inject() (
+class UnsubmittedExpiryService @Inject() (
   agentApplicationRepo: AgentApplicationRepo
 )(using ExecutionContext)
 extends RequestAwareLogging:
