@@ -22,6 +22,7 @@ import play.api.libs.json.Json
 import play.api.mvc.Action
 import play.api.mvc.AnyContent
 import play.api.mvc.ControllerComponents
+import uk.gov.hmrc.agentregistration.connectors.email.SendEmailRequest
 import uk.gov.hmrc.agentregistration.repository.FieldNames
 import uk.gov.hmrc.agentregistration.action.Actions
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
@@ -30,6 +31,8 @@ import uk.gov.hmrc.agentregistration.runner.ApplicationDeletionRunner
 import uk.gov.hmrc.agentregistration.runner.ApplicationExpiryRunner
 import uk.gov.hmrc.agentregistration.services.email.EmailRecipient
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForDeletedApplications
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForFailedFixableExpired
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForFailedFixableReminder
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedExpired
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedReminder
 import uk.gov.hmrc.agentregistration.testonly.models.ApplicationEmails
@@ -37,6 +40,7 @@ import uk.gov.hmrc.agentregistration.shared.*
 import uk.gov.hmrc.agentregistration.shared.AgentApplicationFormat.restFormat
 import uk.gov.hmrc.agentregistration.shared.individual.*
 import uk.gov.hmrc.agentregistration.shared.individual.IndividualProvidedDetailsFormat.restFormat
+import uk.gov.hmrc.agentregistration.shared.risking.RiskingOutcomeApplication
 import uk.gov.hmrc.agentregistration.testonly.util.TestMongoCleanup
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 import uk.gov.hmrc.agentregistration.testonly.models.CleanupApplicationsRequest
@@ -55,7 +59,9 @@ class TestApplicationController @Inject() (
   applicationExpiryRunner: ApplicationExpiryRunner,
   applicationDeletionRunner: ApplicationDeletionRunner,
   emailServiceForUnsubmittedReminder: EmailServiceForUnsubmittedReminder,
+  emailServiceForFailedFixableReminder: EmailServiceForFailedFixableReminder,
   emailServiceForUnsubmittedExpired: EmailServiceForUnsubmittedExpired,
+  emailServiceForFailedFixableExpired: EmailServiceForFailedFixableExpired,
   emailServiceForDeletedApplications: EmailServiceForDeletedApplications,
   testMongoCleanup: TestMongoCleanup
 )
@@ -133,18 +139,26 @@ extends BackendController(cc):
     val maybeEmailRecipient: Option[EmailRecipient] = EmailRecipient.resolve(agentApplication)
     ApplicationEmails(
       recipient = maybeEmailRecipient,
-      expiryReminder =
-        for
-          emailRecipient <- maybeEmailRecipient
-          _ <- agentApplication.applicationExpiresAt
-        yield emailServiceForUnsubmittedReminder.makeSendEmailRequest(agentApplication, emailRecipient),
-      expired =
-        for
-          emailRecipient <- maybeEmailRecipient
-          _ <- agentApplication.postExpiryGracePeriodEndsAt
-        yield emailServiceForUnsubmittedExpired.makeSendEmailRequest(agentApplication, emailRecipient),
+      expiryReminder = maybeEmailRecipient.flatMap(emailRecipient => makeExpiryReminderEmail(agentApplication, emailRecipient)),
+      expired = maybeEmailRecipient.flatMap(emailRecipient => makeExpiredEmail(agentApplication, emailRecipient)),
       deleted = maybeEmailRecipient.map(emailRecipient => emailServiceForDeletedApplications.makeSendEmailRequest(agentApplication, emailRecipient))
     )
+
+  private def makeExpiryReminderEmail(
+    agentApplication: AgentApplication,
+    emailRecipient: EmailRecipient
+  ): Option[SendEmailRequest] =
+    agentApplication.riskingOutcomeApplication match
+      case Some(_: RiskingOutcomeApplication.FailedFixable) => Some(emailServiceForFailedFixableReminder.makeSendEmailRequest(agentApplication, emailRecipient))
+      case _ => agentApplication.applicationExpiresAt.map(_ => emailServiceForUnsubmittedReminder.makeSendEmailRequest(agentApplication, emailRecipient))
+
+  private def makeExpiredEmail(
+    agentApplication: AgentApplication,
+    emailRecipient: EmailRecipient
+  ): Option[SendEmailRequest] =
+    agentApplication.riskingOutcomeApplication match
+      case Some(_: RiskingOutcomeApplication.FailedFixable) => Some(emailServiceForFailedFixableExpired.makeSendEmailRequest(agentApplication, emailRecipient))
+      case _ => agentApplication.postExpiryGracePeriodEndsAt.map(_ => emailServiceForUnsubmittedExpired.makeSendEmailRequest(agentApplication, emailRecipient))
 
   def findIndividuals(agentApplicationId: AgentApplicationId): Action[AnyContent] = actions
     .default
