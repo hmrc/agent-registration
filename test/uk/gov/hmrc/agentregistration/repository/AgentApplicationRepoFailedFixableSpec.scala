@@ -52,6 +52,15 @@ extends ISpec:
   "expireFailedFixableApplications test cases contain all business types" in:
     expireFailedFixableApplicationsTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
 
+  findFailedFixableForExpiryReminderEmailTestCases.foreach: testCase =>
+    s"findFailedFixableForExpiryReminderEmail ${testCase.description}" in:
+      repo.upsert(testCase.agentApplication).futureValue
+
+      repo.findFailedFixableForExpiryReminderEmail().futureValue.contains(testCase.agentApplication) shouldBe testCase.expectedFound
+
+  "findFailedFixableForExpiryReminderEmail test cases contain all business types" in:
+    findFailedFixableForExpiryReminderEmailTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
+
   findFailedFixableForExpiredEmailTestCases.foreach: testCase =>
     s"findFailedFixableForExpiredEmail ${testCase.description}" in:
       repo.upsert(testCase.agentApplication).futureValue
@@ -126,6 +135,69 @@ extends ISpec:
     )
   )
 
+  private lazy val findFailedFixableForExpiryReminderEmailTestCases: Seq[FindTestCase] = Seq(
+    FindTestCase(
+      description = "finds an application due in 10 days",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(10)),
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "does not find an application due in 11 days",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(11)),
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "finds an application due in 3 days",
+      agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(3)),
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds an application due today",
+      agentApplication = tdAll.agentApplicationScottishPartnership.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ZERO),
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "does not find an application due yesterday",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterRiskingCompletedFixable.makeCorrectiveActionLapsed,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find an application already sent the reminder",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterRiskingCompletedFixable.makeCorrectiveActionReminderEmailSent,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find a failed non-fixable application",
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedNonFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(3)),
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find a Started application",
+      agentApplication = tdAll.agentApplicationLlp.afterStarted.makeDueForExpiry,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find a GrsDataReceived application",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterContactDetailsComplete.makeDueForExpiry,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find a resubmitted SentForRisking application",
+      agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterResubmitted.makeCorrectiveActionExpiringIn(Duration.ofDays(3)),
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find a resubmitted SentToMinerva application",
+      agentApplication = tdAll.agentApplicationScottishPartnership.afterResubmittedSentToMinerva.makeCorrectiveActionExpiringIn(Duration.ofDays(3)),
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find an Expired application",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired,
+      expectedFound = false
+    )
+  )
+
   private lazy val findFailedFixableForExpiredEmailTestCases: Seq[FindTestCase] = Seq(
     FindTestCase(
       description = "does not find a Started application",
@@ -171,5 +243,25 @@ extends ISpec:
       description = "does not find an application already sent the email",
       agentApplication = tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpiredEmailSent,
       expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find an application whose grace period ends today",
+      agentApplication = tdAll
+        .agentApplicationLlp
+        .afterRiskingCompletedFixable
+        .makeCorrectiveActionLapsed
+        .makeExpired
+        .makeGracePeriodEndingIn(Duration.ofHours(1)),
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "finds an application whose grace period ends tomorrow",
+      agentApplication = tdAll
+        .agentApplicationLimitedPartnership
+        .afterRiskingCompletedFixable
+        .makeCorrectiveActionLapsed
+        .makeExpired
+        .makeGracePeriodEndingIn(Duration.ofDays(1)),
+      expectedFound = true
     )
   )

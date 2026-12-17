@@ -34,6 +34,7 @@ import uk.gov.hmrc.agentregistration.shared.ApplicationReference
 import uk.gov.hmrc.agentregistration.shared.ApplicationState
 import uk.gov.hmrc.agentregistration.shared.InternalUserId
 import uk.gov.hmrc.agentregistration.shared.LinkId
+import uk.gov.hmrc.agentregistration.shared.util.InstantExtensions.toLocalDate
 import uk.gov.hmrc.mongo.MongoComponent
 import uk.gov.hmrc.mongo.play.json.Codecs
 
@@ -96,7 +97,7 @@ extends Repo[AgentApplicationId, AgentApplication](
     .map(_ => ())
 
   def expireUnsubmittedApplications(): Future[Long] =
-    val now: Instant = Instant.now(clock)
+    val today: LocalDate = Instant.now(clock).toLocalDate
     expireApplications(
       filter = Filters.and(
         Filters.in(
@@ -104,18 +105,17 @@ extends Repo[AgentApplicationId, AgentApplication](
           ApplicationState.Started.toString,
           ApplicationState.GrsDataReceived.toString
         ),
-        Filters.lt(FieldNames.applicationExpiresAt, BsonDateTime(now.toEpochMilli))
+        isBefore(FieldNames.applicationExpiresAt, today)
       )
     )
 
   def expireFailedFixableApplications(): Future[Long] =
-    val today: LocalDate = Instant.now(clock).atZone(AppConfig.zoneId).toLocalDate
-    val startOfToday: Instant = today.atStartOfDay(AppConfig.zoneId).toInstant
+    val today: LocalDate = Instant.now(clock).toLocalDate
     expireApplications(
       filter = Filters.and(
         Filters.eq(FieldNames.applicationState, ApplicationState.RiskingCompleted.toString),
         Filters.eq(FieldNames.riskingOutcomeApplicationOutcome, RiskingOutcome.FailedFixable.toString),
-        Filters.lt(FieldNames.riskingOutcomeApplicationCorrectiveActionExpiryDate, BsonDateTime(startOfToday.toEpochMilli))
+        isBefore(FieldNames.riskingOutcomeApplicationCorrectiveActionExpiryDate, today)
       )
     )
 
@@ -135,9 +135,9 @@ extends Repo[AgentApplicationId, AgentApplication](
       .toFuture()
       .map(_.getModifiedCount)
 
-  def findUnsubmittedApplicationsForExpiryReminderEmail(): Future[Seq[AgentApplication]] =
-    val now: Instant = Instant.now(clock)
-    val expiryReminderPeriodEndsAt: Instant = now.plus(appConfig.expiryReminderPeriod.toJava)
+  def findUnsubmittedForExpiryReminderEmail(): Future[Seq[AgentApplication]] =
+    val today: LocalDate = Instant.now(clock).toLocalDate
+    val lastDayOfReminderPeriod: LocalDate = today.plusDays(appConfig.expiryReminderPeriod.toDays)
     collection
       .find(
         filter = Filters.and(
@@ -146,8 +146,24 @@ extends Repo[AgentApplicationId, AgentApplication](
             ApplicationState.Started.toString,
             ApplicationState.GrsDataReceived.toString
           ),
-          Filters.gte(FieldNames.applicationExpiresAt, BsonDateTime(now.toEpochMilli)),
-          Filters.lte(FieldNames.applicationExpiresAt, BsonDateTime(expiryReminderPeriodEndsAt.toEpochMilli)),
+          isOnOrAfter(FieldNames.applicationExpiresAt, today),
+          isOnOrBefore(FieldNames.applicationExpiresAt, lastDayOfReminderPeriod),
+          Filters.exists(FieldNames.expiryReminderEmailSentAt, false),
+          hasVerifiedEmailAddress
+        )
+      )
+      .toFuture()
+
+  def findFailedFixableForExpiryReminderEmail(): Future[Seq[AgentApplication]] =
+    val today: LocalDate = Instant.now(clock).toLocalDate
+    val lastDayOfReminderPeriod: LocalDate = today.plusDays(appConfig.expiryReminderPeriod.toDays)
+    collection
+      .find(
+        filter = Filters.and(
+          Filters.eq(FieldNames.applicationState, ApplicationState.RiskingCompleted.toString),
+          Filters.eq(FieldNames.riskingOutcomeApplicationOutcome, RiskingOutcome.FailedFixable.toString),
+          isOnOrAfter(FieldNames.riskingOutcomeApplicationCorrectiveActionExpiryDate, today),
+          isOnOrBefore(FieldNames.riskingOutcomeApplicationCorrectiveActionExpiryDate, lastDayOfReminderPeriod),
           Filters.exists(FieldNames.expiryReminderEmailSentAt, false),
           hasVerifiedEmailAddress
         )
@@ -155,13 +171,13 @@ extends Repo[AgentApplicationId, AgentApplication](
       .toFuture()
 
   def findUnsubmittedForExpiredEmail(): Future[Seq[AgentApplication]] =
-    val now: Instant = Instant.now(clock)
+    val today: LocalDate = Instant.now(clock).toLocalDate
     collection
       .find(
         filter = Filters.and(
           Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
           Filters.exists(FieldNames.submittedAt, false),
-          Filters.gte(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli)),
+          isAfter(FieldNames.postExpiryGracePeriodEndsAt, today),
           Filters.exists(FieldNames.expiredEmailSentAt, false),
           hasVerifiedEmailAddress
         )
@@ -169,13 +185,13 @@ extends Repo[AgentApplicationId, AgentApplication](
       .toFuture()
 
   def findFailedFixableForExpiredEmail(): Future[Seq[AgentApplication]] =
-    val now: Instant = Instant.now(clock)
+    val today: LocalDate = Instant.now(clock).toLocalDate
     collection
       .find(
         filter = Filters.and(
           Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
           Filters.eq(FieldNames.riskingOutcomeApplicationOutcome, RiskingOutcome.FailedFixable.toString),
-          Filters.gte(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli)),
+          isAfter(FieldNames.postExpiryGracePeriodEndsAt, today),
           Filters.exists(FieldNames.expiredEmailSentAt, false),
           hasVerifiedEmailAddress
         )
@@ -183,12 +199,12 @@ extends Repo[AgentApplicationId, AgentApplication](
       .toFuture()
 
   def findExpiredReadyForDeletionEmail(): Future[Seq[AgentApplication]] =
-    val now: Instant = Instant.now(clock)
+    val today: LocalDate = Instant.now(clock).toLocalDate
     collection
       .find(
         filter = Filters.and(
           Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
-          Filters.lt(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli)),
+          isOnOrBefore(FieldNames.postExpiryGracePeriodEndsAt, today),
           Filters.exists(FieldNames.deletionEmailSentAt, false),
           hasVerifiedEmailAddress
         )
@@ -196,24 +212,46 @@ extends Repo[AgentApplicationId, AgentApplication](
       .toFuture()
 
   def findExpiredDueForDeletion(): Future[Seq[AgentApplication]] =
-    val now: Instant = Instant.now(clock)
+    val today: LocalDate = Instant.now(clock).toLocalDate
     collection
       .find(
         filter = Filters.or(
           Filters.and(
             Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
-            Filters.lt(FieldNames.postExpiryGracePeriodEndsAt, BsonDateTime(now.toEpochMilli))
+            isOnOrBefore(FieldNames.postExpiryGracePeriodEndsAt, today)
           ),
           Filters.and(
             Filters.eq(FieldNames.applicationState, ApplicationState.RiskingCompleted.toString),
             Filters.eq(FieldNames.riskingOutcomeApplicationOutcome, RiskingOutcome.FailedNonFixable.toString),
-            Filters.lt(FieldNames.riskingOutcomeApplicationCorrectiveActionExpiryDate, BsonDateTime(now.toEpochMilli))
+            isOnOrBefore(FieldNames.riskingOutcomeApplicationCorrectiveActionExpiryDate, today)
           )
         )
       )
       .toFuture()
 
   private val hasVerifiedEmailAddress: Bson = Filters.eq(FieldNames.applicantEmailAddressIsVerified, true)
+
+  private def isBefore(
+    fieldName: String,
+    date: LocalDate
+  ): Bson = Filters.lt(fieldName, startOfDay(date))
+
+  private def isOnOrBefore(
+    fieldName: String,
+    date: LocalDate
+  ): Bson = Filters.lt(fieldName, startOfDay(date.plusDays(1)))
+
+  private def isAfter(
+    fieldName: String,
+    date: LocalDate
+  ): Bson = Filters.gte(fieldName, startOfDay(date.plusDays(1)))
+
+  private def isOnOrAfter(
+    fieldName: String,
+    date: LocalDate
+  ): Bson = Filters.gte(fieldName, startOfDay(date))
+
+  private def startOfDay(date: LocalDate): BsonDateTime = BsonDateTime(date.atStartOfDay(AppConfig.zoneId).toInstant.toEpochMilli)
 
 object AgentApplicationRepo:
   val collectionName = "agent-application"

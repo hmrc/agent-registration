@@ -41,6 +41,7 @@ import uk.gov.hmrc.http.HttpReads.Implicits.given
 import uk.gov.hmrc.http.HttpResponse
 import uk.gov.hmrc.http.StringContextOps
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import play.api.libs.ws.JsonBodyWritables.given
@@ -48,6 +49,7 @@ import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.shared.ApplicationState.SentForRisking
 import uk.gov.hmrc.agentregistration.shared.ApplicationState.SentToMinerva
 import uk.gov.hmrc.agentregistration.shared.risking.updates.UpdateApplicationStateSentToMinervaRequest
+import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTransformations.*
 import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.AuthStubs
 
 class RiskingUpdatesControllerSpec
@@ -457,10 +459,15 @@ extends ControllerSpec:
       "corrected entity outcome must override the stale FailedNonFixable entity"
     AuthStubs.verifyInternalAuth()
 
-  "receiveRiskingOutcome sets a new expiry date when a resubmitted application fails again" in:
+  "receiveRiskingOutcome resets the expiry date and reminder when an application fails again" in:
     AuthStubs.stubInternalAuth()
     given Request[?] = tdAll.backendRequest
-    val resubmitted: AgentApplication = tdAll.agentApplicationLlp.afterResubmitted
+    val resubmitted: AgentApplication = tdAll
+      .agentApplicationLlp
+      .afterResubmitted
+      .makeCorrectiveActionReminderEmailSent
+      .makeCorrectiveActionExpiringIn(Duration.ofDays(3))
+    resubmitted.expiryReminderEmailSentAt.isDefined shouldBe true withClue "precondition: the first reminder must be recorded"
     agentApplicationRepo.upsert(resubmitted).futureValue
     individualProvidedDetailsRepo.upsert(tdAll.providedDetails.afterFinished).futureValue
     agentApplicationRepo.findByApplicationReference(resubmitted.applicationReference).futureValue.value shouldBe resubmitted withClue "sanity check"
@@ -486,6 +493,7 @@ extends ControllerSpec:
     val updatedApplication: AgentApplication = agentApplicationRepo.findByApplicationReference(resubmitted.applicationReference).futureValue.value
     updatedApplication.applicationState shouldBe ApplicationState.RiskingCompleted
     updatedApplication.riskingOutcomeApplication shouldBe Some(expectedRiskingOutcomeApplication)
+    updatedApplication.expiryReminderEmailSentAt shouldBe None
     AuthStubs.verifyInternalAuth()
 
   "receiveRiskingOutcome applies the outcome even when the application is in an unexpected state (e.g. Started) — the anomaly is logged as a warning so ops can investigate, but the update is not silently dropped" in:

@@ -35,14 +35,14 @@ extends ISpec:
     expectedFound: Boolean
   )
 
-  findUnsubmittedApplicationsForExpiryReminderEmailTestCases.foreach: testCase =>
-    s"findUnsubmittedApplicationsForExpiryReminderEmail ${testCase.description}" in:
+  findUnsubmittedForExpiryReminderEmailTestCases.foreach: testCase =>
+    s"findUnsubmittedForExpiryReminderEmail ${testCase.description}" in:
       repo.upsert(testCase.agentApplication).futureValue
 
-      repo.findUnsubmittedApplicationsForExpiryReminderEmail().futureValue.contains(testCase.agentApplication) shouldBe testCase.expectedFound
+      repo.findUnsubmittedForExpiryReminderEmail().futureValue.contains(testCase.agentApplication) shouldBe testCase.expectedFound
 
-  "findUnsubmittedApplicationsForExpiryReminderEmail test cases contain all business types" in:
-    findUnsubmittedApplicationsForExpiryReminderEmailTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
+  "findUnsubmittedForExpiryReminderEmail test cases contain all business types" in:
+    findUnsubmittedForExpiryReminderEmailTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
 
   findUnsubmittedForExpiredEmailTestCases.foreach: testCase =>
     s"findUnsubmittedForExpiredEmail ${testCase.description}" in:
@@ -112,7 +112,7 @@ extends ISpec:
 
       repo.findUnsubmittedForExpiredEmail().futureValue.contains(expired) shouldBe testCase.hasVerifiedEmailAddress
 
-  private lazy val findUnsubmittedApplicationsForExpiryReminderEmailTestCases: Seq[FindTestCase] = Seq(
+  private lazy val findUnsubmittedForExpiryReminderEmailTestCases: Seq[FindTestCase] = Seq(
     FindTestCase(
       description = "finds an application with a verified email address expiring within the reminder period",
       agentApplication = tdAll.agentApplicationSoleTrader.afterContactDetailsComplete.makeDueForExpiry,
@@ -154,32 +154,37 @@ extends ISpec:
       expectedFound = false
     ),
     FindTestCase(
-      description = "does not find an application with 11 days left until its expiry date, too early for a reminder",
+      description = "does not find an application due in 11 days",
       agentApplication = tdAll.agentApplicationLimitedCompany.afterContactDetailsComplete.makeExpiringIn(Duration.ofDays(11)),
       expectedFound = false
     ),
     FindTestCase(
-      description = "finds an application with 10 days left until its expiry date, when the reminder period starts",
+      description = "finds an application due in 10 days",
       agentApplication = tdAll.agentApplicationGeneralPartnership.afterContactDetailsComplete.makeExpiringIn(Duration.ofDays(10)),
       expectedFound = true
     ),
     FindTestCase(
-      description = "finds an application with 3 days left until its expiry date",
+      description = "finds an application due in 10 days, late in the evening",
+      agentApplication = tdAll.agentApplicationScottishPartnership.afterContactDetailsComplete.makeExpiringIn(Duration.ofDays(10).plusHours(7)),
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds an application due in 3 days",
       agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeExpiringIn(Duration.ofDays(3)),
       expectedFound = true
     ),
     FindTestCase(
-      description = "finds an application expiring now, the last moment of the reminder period",
-      agentApplication = tdAll.agentApplicationLimitedPartnership.afterContactDetailsComplete.makeExpiringIn(Duration.ZERO),
+      description = "finds an application due earlier today",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterContactDetailsComplete.makeOverdueBy(Duration.ofHours(1)),
       expectedFound = true
     ),
     FindTestCase(
-      description = "does not find an application whose expiry date passed a second ago, too late for a reminder",
-      agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterContactDetailsComplete.makeOverdueBy(Duration.ofSeconds(1)),
+      description = "does not find an application due yesterday",
+      agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterContactDetailsComplete.makeOverdueBy(Duration.ofDays(1)),
       expectedFound = false
     ),
     FindTestCase(
-      description = "does not find an application whose expiry date passed long ago",
+      description = "does not find a long overdue application",
       agentApplication = tdAll.agentApplicationScottishPartnership.afterContactDetailsComplete.makeLongOverdue,
       expectedFound = false
     )
@@ -240,6 +245,16 @@ extends ISpec:
       description = "does not find an Expired failed fixable application",
       agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired,
       expectedFound = false
+    ),
+    FindTestCase(
+      description = "does not find an application whose grace period ends today",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterContactDetailsComplete.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofHours(1)),
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "finds an application whose grace period ends tomorrow",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterContactDetailsComplete.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofDays(1)),
+      expectedFound = true
     )
   )
 
@@ -297,6 +312,16 @@ extends ISpec:
     FindTestCase(
       description = "does not find an Expired application already sent the deletion email",
       agentApplication = tdAll.agentApplicationScottishPartnership.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDeletionEmailSent,
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "finds an application whose grace period ends later today",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterContactDetailsComplete.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofHours(1)),
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "does not find an application whose grace period ends tomorrow",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterContactDetailsComplete.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofDays(1)),
       expectedFound = false
     )
   )

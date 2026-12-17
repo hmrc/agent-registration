@@ -153,22 +153,22 @@ extends ISpec:
       expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedCompany.afterGrsDataReceived
     ),
     UpdateTestCase(
-      description = "does not expire an application with 8 hours left until its expiry time",
-      agentApplication = tdAll.agentApplicationGeneralPartnership.afterStarted.makeExpiringIn(Duration.ofHours(8)),
+      description = "expires an application due yesterday",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdueBy(Duration.ofDays(1)),
+      expectedModifiedCount = 1L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdueBy(Duration.ofDays(1)).makeExpired
+    ),
+    UpdateTestCase(
+      description = "does not expire an application due earlier today",
+      agentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdueBy(Duration.ofHours(1)),
       expectedModifiedCount = 0L,
-      expectedAgentApplicationAfterRun = tdAll.agentApplicationGeneralPartnership.afterStarted.makeExpiringIn(Duration.ofHours(8))
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterStarted.makeOverdueBy(Duration.ofHours(1))
     ),
     UpdateTestCase(
-      description = "expires an application whose expiry time passed 16 hours ago",
-      agentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdueBy(Duration.ofHours(16)),
-      expectedModifiedCount = 1L,
-      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterStarted.makeOverdueBy(Duration.ofHours(16)).makeExpired
-    ),
-    UpdateTestCase(
-      description = "expires an application whose expiry time passed an hour ago",
-      agentApplication = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdueBy(Duration.ofHours(1)),
-      expectedModifiedCount = 1L,
-      expectedAgentApplicationAfterRun = tdAll.agentApplicationLimitedPartnership.afterStarted.makeOverdueBy(Duration.ofHours(1)).makeExpired
+      description = "does not expire an application due later today",
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterStarted.makeExpiringIn(Duration.ofHours(1)),
+      expectedModifiedCount = 0L,
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationGeneralPartnership.afterStarted.makeExpiringIn(Duration.ofHours(1))
     )
   )
 
@@ -272,5 +272,25 @@ extends ISpec:
       description = "finds a LimitedLiabilityPartnership RiskingCompleted application failed non-fixable whose corrective action expiry date has lapsed",
       agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable.makeCorrectiveActionLapsed,
       expectedFound = true
+    ),
+    FindTestCase(
+      description = "finds an Expired application whose grace period ends later today",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterStarted.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofHours(1)),
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "does not find an Expired application whose grace period ends tomorrow",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterStarted.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofDays(1)),
+      expectedFound = false
+    ),
+    FindTestCase(
+      description = "finds a failed non-fixable application due today",
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedNonFixable.makeCorrectiveActionExpiringIn(Duration.ZERO),
+      expectedFound = true
+    ),
+    FindTestCase(
+      description = "does not find a failed non-fixable application due tomorrow",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(1)),
+      expectedFound = false
     )
   )

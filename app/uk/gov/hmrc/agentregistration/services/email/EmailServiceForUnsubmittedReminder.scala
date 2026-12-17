@@ -25,16 +25,17 @@ import uk.gov.hmrc.agentregistration.connectors.email.SendEmailRequest
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
 import uk.gov.hmrc.common.shared.util.Errors.getOrThrowExpectedDataMissing
+import uk.gov.hmrc.agentregistration.shared.util.InstantExtensions.toLocalDate
 import uk.gov.hmrc.agentregistration.shared.util.ProcessInSequence
 import uk.gov.hmrc.agentregistration.util.RequestAwareLogging
 
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.jdk.DurationConverters.*
 
 @Singleton
 class EmailServiceForUnsubmittedReminder @Inject() (
@@ -49,7 +50,7 @@ extends RequestAwareLogging:
 
   def processEmails()(using RequestHeader): Future[Unit] =
     for
-      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findUnsubmittedApplicationsForExpiryReminderEmail()
+      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findUnsubmittedForExpiryReminderEmail()
       _ = logger.info(s"Found ${agentApplications.size} unsubmitted applications due for the $emailTemplateId email")
       emailsSentSuccessCount: Int <-
         ProcessInSequence
@@ -77,13 +78,15 @@ extends RequestAwareLogging:
     emailRecipient: EmailRecipient
   ): SendEmailRequest =
     val applicationExpiresAt: Instant = agentApplication.applicationExpiresAt.getOrThrowExpectedDataMissing("applicationExpiresAt")
+    val lastDayToSubmit: LocalDate = applicationExpiresAt.toLocalDate
+    val expiredDate: LocalDate = lastDayToSubmit.plusDays(1)
     SendEmailRequest(
       to = Seq(emailRecipient.emailAddress),
       templateId = emailTemplateId,
       parameters = Map(
         "agentName" -> emailRecipient.applicantName.value,
         "applicationRef" -> agentApplication.applicationReference.value,
-        "expiryDate" -> EmailDateFormatter.format(applicationExpiresAt),
-        "deletionDate" -> EmailDateFormatter.format(applicationExpiresAt.plus(appConfig.postExpiryGracePeriod.toJava))
+        "expiryDate" -> EmailDateFormatter.format(lastDayToSubmit),
+        "deletionDate" -> EmailDateFormatter.format(expiredDate.plusDays(appConfig.postExpiryGracePeriod.toDays))
       )
     )

@@ -19,6 +19,7 @@ package uk.gov.hmrc.agentregistration.shared.dataintegrity
 import uk.gov.hmrc.agentregistration.shared.risking.RiskingOutcomeApplication
 import uk.gov.hmrc.agentregistration.shared.*
 import uk.gov.hmrc.agentregistration.shared.individual.IndividualProvidedDetails
+import uk.gov.hmrc.agentregistration.shared.util.InstantExtensions.toLocalDate
 import uk.gov.hmrc.common.shared.util.SafeEquals.*
 
 import java.time.Instant
@@ -206,7 +207,8 @@ object DataIntegrity:
 
     private def deletionEmailNotSentBeforeGracePeriodEnds(agentApplication: AgentApplication): Boolean =
       (agentApplication.deletionEmailSentAt, agentApplication.postExpiryGracePeriodEndsAt) match
-        case (Some(deletionEmailSentAt), Some(postExpiryGracePeriodEndsAt)) => !deletionEmailSentAt.isBefore(postExpiryGracePeriodEndsAt)
+        case (Some(deletionEmailSentAt), Some(postExpiryGracePeriodEndsAt)) =>
+          !deletionEmailSentAt.toLocalDate.isBefore(postExpiryGracePeriodEndsAt.toLocalDate)
         case _ => true
 
     private def whenGrsDataReceived(agentApplication: AgentApplication): Seq[String] =

@@ -62,6 +62,20 @@ extends UnitSpec:
       expectedViolations = Seq.empty
     ),
     TestCase(
+      description = "finds no violation for a deletion email sent on the day the grace period ends",
+      agentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofHours(1)).copy(
+        deletionEmailSentAt = Some(tdAll.now)
+      ),
+      expectedViolations = Seq.empty
+    ),
+    TestCase(
+      description = "finds a violation for a deletion email sent the day before the grace period ends",
+      agentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofDays(1)).copy(
+        deletionEmailSentAt = Some(tdAll.now)
+      ),
+      expectedViolations = Seq("deletionEmailSentAt should not be before postExpiryGracePeriodEndsAt in Expired state")
+    ),
+    TestCase(
       description = "finds a violation for an application that expires before it was created",
       agentApplication = tdAll.agentApplicationLimitedPartnership.afterStarted.copy(
         applicationExpiresAt = Some(tdAll.createdAt.minus(Duration.ofDays(1)))

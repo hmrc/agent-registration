@@ -16,9 +16,10 @@
 
 package uk.gov.hmrc.agentregistration.services.email
 
-import uk.gov.hmrc.agentregistration.config.AppConfig
+import uk.gov.hmrc.agentregistration.shared.util.InstantExtensions.toLocalDate
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -26,4 +27,6 @@ object EmailDateFormatter:
 
   private val dateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.UK)
 
-  def format(instant: Instant): String = instant.atZone(AppConfig.zoneId).toLocalDate.format(dateTimeFormatter)
+  def format(instant: Instant): String = format(instant.toLocalDate)
+
+  def format(localDate: LocalDate): String = localDate.format(dateTimeFormatter)

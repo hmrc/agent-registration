@@ -40,7 +40,7 @@ extends ISpec:
       "agentName" -> tdAll.applicantName.value,
       "applicationRef" -> agentApplication.applicationReference.value,
       "expiryDate" -> "5 December 2059",
-      "deletionDate" -> "19 January 2060"
+      "deletionDate" -> "20 January 2060"
     )
   )
 

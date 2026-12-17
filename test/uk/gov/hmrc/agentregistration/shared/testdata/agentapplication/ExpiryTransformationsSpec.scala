@@ -211,6 +211,16 @@ extends UnitSpec:
         expiredEmailSent.expiryReminderEmailSentAt.value shouldBe deadline.minus(expiryReminderPeriod)
         expiredEmailSent.expiredEmailSentAt.value shouldBe now
 
+  "makeGracePeriodEndingIn sets the end of the grace period the given time ahead" in:
+    val endingTomorrow: AgentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofDays(1))
+    endingTomorrow.postExpiryGracePeriodEndsAt.value shouldBe now.plus(Duration.ofDays(1))
+    endingTomorrow.expiredAt.value shouldBe now.plus(Duration.ofDays(1)).minus(postExpiryGracePeriod)
+    endingTomorrow.applicationState shouldBe Expired
+
+  "makeGracePeriodEndingIn refuses a negative time left" in:
+    val expired: AgentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired
+    refusalMessage(expired.makeGracePeriodEndingIn(Duration.ofDays(-1))) should include("cannot be negative")
+
   "makeDueForDeletion puts the end of the grace period in the past, by moving the sweep rather than the end" in:
     agentApplicationsHavingExpiryDate.foreach: havingExpiryDate =>
       withClue(s"businessType=${havingExpiryDate.businessType} state=${havingExpiryDate.applicationState}: "):
@@ -297,6 +307,19 @@ extends UnitSpec:
     refusalMessage(tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(-1))) should include(
       "cannot be negative"
     )
+
+  "makeCorrectiveActionExpiringIn moves a reminder already sent with the expiry date" in:
+    val expiringIn3Days: AgentApplication =
+      tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionReminderEmailSent.makeCorrectiveActionExpiringIn(Duration.ofDays(3))
+    expiringIn3Days.expiryReminderEmailSentAt.value shouldBe startOfDay(tdAll.nowAsLocalDate.minusDays(7))
+
+  "makeCorrectiveActionReminderEmailSent has 10 days left and the reminder sent now" in:
+    agentApplicationsFailedFixable.foreach: failedFixable =>
+      withClue(s"businessType=${failedFixable.businessType}: "):
+        val reminderEmailSent: AgentApplication = failedFixable.makeCorrectiveActionReminderEmailSent
+        correctiveActionExpiryDate(reminderEmailSent) shouldBe tdAll.nowAsLocalDate.plusDays(10)
+        reminderEmailSent.expiryReminderEmailSentAt.value shouldBe now
+        reminderEmailSent.applicationState shouldBe RiskingCompleted
 
   "makeCorrectiveActionLapsed sets the expiry date to yesterday" in:
     (agentApplicationsFailedFixable :+ tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable).foreach: failed =>

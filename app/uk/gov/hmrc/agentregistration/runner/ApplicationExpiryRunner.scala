@@ -20,6 +20,7 @@ import play.api.mvc.RequestHeader
 import uk.gov.hmrc.agentregistration.services.FailedFixableExpiryService
 import uk.gov.hmrc.agentregistration.services.UnsubmittedExpiryService
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForFailedFixableExpired
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForFailedFixableReminder
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedExpired
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedReminder
 import uk.gov.hmrc.agentregistration.util.EmptyRequest
@@ -36,6 +37,7 @@ class ApplicationExpiryRunner @Inject() (
   unsubmittedExpiryService: UnsubmittedExpiryService,
   failedFixableExpiryService: FailedFixableExpiryService,
   emailServiceForUnsubmittedReminder: EmailServiceForUnsubmittedReminder,
+  emailServiceForFailedFixableReminder: EmailServiceForFailedFixableReminder,
   emailServiceForUnsubmittedExpired: EmailServiceForUnsubmittedExpired,
   emailServiceForFailedFixableExpired: EmailServiceForFailedFixableExpired
 )(using ec: ExecutionContext)
@@ -45,6 +47,7 @@ extends RequestAwareLogging:
     Stage(name = "UnsubmittedExpiryService.processExpiry", run = unsubmittedExpiryService.processExpiry()),
     Stage(name = "FailedFixableExpiryService.processExpiry", run = failedFixableExpiryService.processExpiry()),
     Stage(name = "EmailServiceForUnsubmittedReminder.processEmails", run = emailServiceForUnsubmittedReminder.processEmails()),
+    Stage(name = "EmailServiceForFailedFixableReminder.processEmails", run = emailServiceForFailedFixableReminder.processEmails()),
     Stage(name = "EmailServiceForUnsubmittedExpired.processEmails", run = emailServiceForUnsubmittedExpired.processEmails()),
     Stage(name = "EmailServiceForFailedFixableExpired.processEmails", run = emailServiceForFailedFixableExpired.processEmails())
   )
