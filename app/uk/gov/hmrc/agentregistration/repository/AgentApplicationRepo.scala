@@ -198,12 +198,13 @@ extends Repo[AgentApplicationId, AgentApplication](
       )
       .toFuture()
 
-  def findExpiredReadyForDeletionEmail(): Future[Seq[AgentApplication]] =
+  def findUnsubmittedForDeletionEmail(): Future[Seq[AgentApplication]] =
     val today: LocalDate = Instant.now(clock).toLocalDate
     collection
       .find(
         filter = Filters.and(
           Filters.eq(FieldNames.applicationState, ApplicationState.Expired.toString),
+          Filters.exists(FieldNames.submittedAt, false),
           isOnOrBefore(FieldNames.postExpiryGracePeriodEndsAt, today),
           Filters.exists(FieldNames.deletionEmailSentAt, false),
           hasVerifiedEmailAddress

@@ -35,7 +35,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 @Singleton
-class EmailServiceForDeletedApplications @Inject() (
+class EmailServiceForUnsubmittedDeleted @Inject() (
   emailConnector: EmailConnector,
   agentApplicationRepo: AgentApplicationRepo,
   clock: Clock
@@ -46,8 +46,8 @@ extends RequestAwareLogging:
 
   def processEmails()(using RequestHeader): Future[Unit] =
     for
-      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findExpiredReadyForDeletionEmail()
-      _ = logger.info(s"Found ${agentApplications.size} expired applications past the grace period due for the $emailTemplateId email")
+      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findUnsubmittedForDeletionEmail()
+      _ = logger.info(s"Found ${agentApplications.size} expired unsubmitted applications past the grace period due for the $emailTemplateId email")
       emailsSentSuccessCount: Int <-
         ProcessInSequence
           .processAllInSequence(agentApplications)(process):

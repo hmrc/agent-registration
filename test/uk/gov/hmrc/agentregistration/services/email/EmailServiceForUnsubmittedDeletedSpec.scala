@@ -25,10 +25,10 @@ import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTran
 import uk.gov.hmrc.agentregistration.testsupport.ISpec
 import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.EmailStubs
 
-class EmailServiceForDeletedApplicationsSpec
+class EmailServiceForUnsubmittedDeletedSpec
 extends ISpec:
 
-  private lazy val emailServiceForDeletedApplications: EmailServiceForDeletedApplications = app.injector.instanceOf[EmailServiceForDeletedApplications]
+  private lazy val emailServiceForUnsubmittedDeleted: EmailServiceForUnsubmittedDeleted = app.injector.instanceOf[EmailServiceForUnsubmittedDeleted]
   private lazy val agentApplicationRepo: AgentApplicationRepo = app.injector.instanceOf[AgentApplicationRepo]
 
   private given RequestHeader = tdAll.fakeBackendRequest
@@ -69,7 +69,7 @@ extends ISpec:
       else EmailStubs.stubSendEmailFailure(expectedEmail(testCase.agentApplication))
       agentApplicationRepo.upsert(testCase.agentApplication).futureValue
 
-      emailServiceForDeletedApplications.processEmails().futureValue
+      emailServiceForUnsubmittedDeleted.processEmails().futureValue
 
       EmailStubs.verifySendEmail(count = 1)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
@@ -82,7 +82,7 @@ extends ISpec:
     EmailStubs.stubSendEmail(expectedEmail(dueForDeletion))
     agentApplicationRepo.upsert(dueForDeletion).futureValue
 
-    emailServiceForDeletedApplications.processEmails().futureValue
+    emailServiceForUnsubmittedDeleted.processEmails().futureValue
 
     EmailStubs.verifySendEmail(count = 1)
     agentApplicationRepo.findById(dueForDeletion.agentApplicationId).futureValue.value shouldBe deletionEmailSent

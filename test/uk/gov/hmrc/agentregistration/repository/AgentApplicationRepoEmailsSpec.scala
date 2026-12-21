@@ -53,14 +53,14 @@ extends ISpec:
   "findUnsubmittedForExpiredEmail test cases contain all business types" in:
     findUnsubmittedForExpiredEmailTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
 
-  findExpiredReadyForDeletionEmailTestCases.foreach: testCase =>
-    s"findExpiredReadyForDeletionEmail ${testCase.description}" in:
+  findUnsubmittedForDeletionEmailTestCases.foreach: testCase =>
+    s"findUnsubmittedForDeletionEmail ${testCase.description}" in:
       repo.upsert(testCase.agentApplication).futureValue
 
-      repo.findExpiredReadyForDeletionEmail().futureValue.contains(testCase.agentApplication) shouldBe testCase.expectedFound
+      repo.findUnsubmittedForDeletionEmail().futureValue.contains(testCase.agentApplication) shouldBe testCase.expectedFound
 
-  "findExpiredReadyForDeletionEmail test cases contain all business types" in:
-    findExpiredReadyForDeletionEmailTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
+  "findUnsubmittedForDeletionEmail test cases contain all business types" in:
+    findUnsubmittedForDeletionEmailTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
 
   private final case class VerifiedEmailTestCase(
     description: String,
@@ -258,7 +258,7 @@ extends ISpec:
     )
   )
 
-  private lazy val findExpiredReadyForDeletionEmailTestCases: Seq[FindTestCase] = Seq(
+  private lazy val findUnsubmittedForDeletionEmailTestCases: Seq[FindTestCase] = Seq(
     FindTestCase(
       description = "does not find a Started application",
       agentApplication = tdAll.agentApplicationLimitedPartnership.afterStarted,
@@ -295,9 +295,9 @@ extends ISpec:
       expectedFound = true
     ),
     FindTestCase(
-      description = "finds an Expired failed fixable application past its grace period",
+      description = "does not find an Expired failed fixable application past its grace period",
       agentApplication = tdAll.agentApplicationGeneralPartnership.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.makeDueForDeletion,
-      expectedFound = true
+      expectedFound = false
     ),
     FindTestCase(
       description = "does not find an Expired application with no verified email address",

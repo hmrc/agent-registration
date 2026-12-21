@@ -30,7 +30,7 @@ import uk.gov.hmrc.agentregistration.repository.providedetails.llp.IndividualPro
 import uk.gov.hmrc.agentregistration.runner.ApplicationDeletionRunner
 import uk.gov.hmrc.agentregistration.runner.ApplicationExpiryRunner
 import uk.gov.hmrc.agentregistration.services.email.EmailRecipient
-import uk.gov.hmrc.agentregistration.services.email.EmailServiceForDeletedApplications
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedDeleted
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForFailedFixableExpired
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForFailedFixableReminder
 import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedExpired
@@ -62,7 +62,7 @@ class TestApplicationController @Inject() (
   emailServiceForFailedFixableReminder: EmailServiceForFailedFixableReminder,
   emailServiceForUnsubmittedExpired: EmailServiceForUnsubmittedExpired,
   emailServiceForFailedFixableExpired: EmailServiceForFailedFixableExpired,
-  emailServiceForDeletedApplications: EmailServiceForDeletedApplications,
+  emailServiceForUnsubmittedDeleted: EmailServiceForUnsubmittedDeleted,
   testMongoCleanup: TestMongoCleanup
 )
 extends BackendController(cc):
@@ -141,8 +141,16 @@ extends BackendController(cc):
       recipient = maybeEmailRecipient,
       expiryReminder = maybeEmailRecipient.flatMap(emailRecipient => makeExpiryReminderEmail(agentApplication, emailRecipient)),
       expired = maybeEmailRecipient.flatMap(emailRecipient => makeExpiredEmail(agentApplication, emailRecipient)),
-      deleted = maybeEmailRecipient.map(emailRecipient => emailServiceForDeletedApplications.makeSendEmailRequest(agentApplication, emailRecipient))
+      deleted = maybeEmailRecipient.flatMap(emailRecipient => makeDeletedEmail(agentApplication, emailRecipient))
     )
+
+  private def makeDeletedEmail(
+    agentApplication: AgentApplication,
+    emailRecipient: EmailRecipient
+  ): Option[SendEmailRequest] =
+    agentApplication.submittedAt match
+      case Some(_) => None
+      case None => Some(emailServiceForUnsubmittedDeleted.makeSendEmailRequest(agentApplication, emailRecipient))
 
   private def makeExpiryReminderEmail(
     agentApplication: AgentApplication,

@@ -44,12 +44,13 @@ extends ISpec:
     description: String,
     agentApplication: AgentApplication,
     emailSendSuccessfully: Boolean,
+    expectedSendEmailRequests: Int,
     deletedSuccessfully: Boolean
   )
 
   "stages lists the deletion emails, then the deletions" in:
     applicationDeletionRunner.stages.map(_.name) shouldBe Seq(
-      "EmailServiceForDeletedApplications.processEmails",
+      "EmailServiceForUnsubmittedDeleted.processEmails",
       "AgentApplicationDeletionService.processDeletions"
     )
 
@@ -58,18 +59,21 @@ extends ISpec:
       description = "sends the deletion email and deletes the application in the same run",
       agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDueForDeletion,
       emailSendSuccessfully = true,
+      expectedSendEmailRequests = 1,
       deletedSuccessfully = true
     ),
     TestCase(
-      description = "sends the deletion email and deletes a failed fixable application in the same run",
+      description = "deletes a failed fixable application without sending the deletion email",
       agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.makeDueForDeletion,
       emailSendSuccessfully = true,
+      expectedSendEmailRequests = 0,
       deletedSuccessfully = true
     ),
     TestCase(
       description = "deletes the application even when the email service fails",
       agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDueForDeletion,
       emailSendSuccessfully = false,
+      expectedSendEmailRequests = 1,
       deletedSuccessfully = true
     )
   ).foreach: testCase =>
@@ -83,7 +87,7 @@ extends ISpec:
 
       applicationDeletionRunner.run().futureValue
 
-      EmailStubs.verifySendEmail(count = 1)
+      EmailStubs.verifySendEmail(count = testCase.expectedSendEmailRequests)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.isEmpty shouldBe testCase.deletedSuccessfully
 
   for
@@ -102,12 +106,14 @@ extends ISpec:
         description = s"[$name] deletes a failed non-fixable once the corrective action expiry date has lapsed",
         agentApplication = application.makeCorrectiveActionLapsed,
         emailSendSuccessfully = false,
+        expectedSendEmailRequests = 0,
         deletedSuccessfully = true
       ),
       TestCase(
         description = s"[$name] does not delete a failed non-fixable before the corrective action expiry date has lapsed",
         agentApplication = application,
         emailSendSuccessfully = false,
+        expectedSendEmailRequests = 0,
         deletedSuccessfully = false
       )
     )
@@ -115,4 +121,5 @@ extends ISpec:
     s"run ${testCase.description}" in:
       agentApplicationRepo.upsert(testCase.agentApplication).futureValue
       applicationDeletionRunner.run().futureValue
+      EmailStubs.verifySendEmail(count = testCase.expectedSendEmailRequests)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.isEmpty shouldBe testCase.deletedSuccessfully
