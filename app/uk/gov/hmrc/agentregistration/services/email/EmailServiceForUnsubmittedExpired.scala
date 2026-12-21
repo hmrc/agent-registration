@@ -47,7 +47,7 @@ extends RequestAwareLogging:
   def processEmails()(using RequestHeader): Future[Unit] =
     for
       agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findUnsubmittedForExpiredEmail()
-      _ = logger.info(s"Found ${agentApplications.size} expired applications due for the $emailTemplateId email")
+      _ = logger.info(s"Found ${agentApplications.size} expired unsubmitted applications due for the $emailTemplateId email")
       emailsSentSuccessCount: Int <-
         ProcessInSequence
           .processAllInSequence(agentApplications)(process):
