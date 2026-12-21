@@ -67,8 +67,8 @@ extends ControllerSpec:
     dropDatabase()
     super.afterAll()
 
-  private val agentApplicationSentForRisking = tdAll.agentApplicationLlp.afterDeclarationSubmitted
-  private val applicationReference = agentApplicationSentForRisking.applicationReference
+  private val agentApplicationSentToMinerva = tdAll.agentApplicationLlp.afterSentToMinerva
+  private val applicationReference = agentApplicationSentToMinerva.applicationReference
   private val emailsSentAt: Instant = Instant.parse("2026-06-24T11:33:55Z")
   private val emailsSentAtLocalDate = LocalDate.of(2026, 6, 24)
   private val expectedCorrectiveActionExpiryDate: LocalDate = emailsSentAtLocalDate
@@ -194,7 +194,7 @@ extends ControllerSpec:
             EntityFix._3.AmlsFix(
               EntityFailure._3._1,
               isConfirmed = None,
-              amlsDetails = agentApplicationSentForRisking.amlsDetails
+              amlsDetails = agentApplicationSentToMinerva.amlsDetails
             )
           )
         ),
@@ -231,11 +231,11 @@ extends ControllerSpec:
         AuthStubs.stubInternalAuth()
         given Request[?] = tdAll.backendRequest
         val individualProvidedDetails = tdAll.providedDetails.afterFinished
-        agentApplicationRepo.upsert(agentApplicationSentForRisking).futureValue
+        agentApplicationRepo.upsert(agentApplicationSentToMinerva).futureValue
         individualProvidedDetailsRepo.upsert(individualProvidedDetails).futureValue
         agentApplicationRepo.findByApplicationReference(
           applicationReference
-        ).futureValue.value shouldBe agentApplicationSentForRisking withClue "application exists"
+        ).futureValue.value shouldBe agentApplicationSentToMinerva withClue "application exists"
         individualProvidedDetailsRepo.findByPersonReference(
           tdAll.personReference
         ).futureValue.value shouldBe individualProvidedDetails withClue "individual exists"
@@ -282,7 +282,7 @@ extends ControllerSpec:
       _id = IndividualProvidedDetailsId("individual-provided-details-id-2"),
       personReference = individual2PersonReference
     )
-    agentApplicationRepo.upsert(agentApplicationSentForRisking).futureValue
+    agentApplicationRepo.upsert(agentApplicationSentToMinerva).futureValue
     individualProvidedDetailsRepo.upsert(individual1).futureValue
     individualProvidedDetailsRepo.upsert(individual2).futureValue
 
@@ -344,10 +344,10 @@ extends ControllerSpec:
   "receiveRiskingOutcome fails when validation finds an individual referenced by personReference does not exist, and leaves the application unchanged" in:
     AuthStubs.stubInternalAuth()
     given Request[?] = tdAll.backendRequest
-    agentApplicationRepo.upsert(agentApplicationSentForRisking).futureValue
+    agentApplicationRepo.upsert(agentApplicationSentToMinerva).futureValue
     agentApplicationRepo.findByApplicationReference(
       applicationReference
-    ).futureValue.value shouldBe agentApplicationSentForRisking withClue "application exists"
+    ).futureValue.value shouldBe agentApplicationSentToMinerva withClue "application exists"
 
     val missingPersonReference: PersonReference = PersonReference("PREF_MISSING")
     val requestWithMissingIndividual = emptyFailuresRequest.copy(
@@ -370,7 +370,7 @@ extends ControllerSpec:
     response.status shouldBe Status.INTERNAL_SERVER_ERROR
 
     val applicationAfterFailure = agentApplicationRepo.findByApplicationReference(applicationReference).futureValue.value
-    applicationAfterFailure shouldBe agentApplicationSentForRisking withClue
+    applicationAfterFailure shouldBe agentApplicationSentToMinerva withClue
       "application should remain unchanged — state, riskingOutcomeApplication, riskingOutcomeEntity all untouched"
     AuthStubs.verifyInternalAuth()
 
@@ -384,7 +384,7 @@ extends ControllerSpec:
       personReference = individual3PersonReference
     )
     val missingPersonReference: PersonReference = PersonReference("PREF_MISSING")
-    agentApplicationRepo.upsert(agentApplicationSentForRisking).futureValue
+    agentApplicationRepo.upsert(agentApplicationSentToMinerva).futureValue
     individualProvidedDetailsRepo.upsert(individual1).futureValue
     individualProvidedDetailsRepo.upsert(individual3).futureValue
 
@@ -421,7 +421,7 @@ extends ControllerSpec:
 
     response.status shouldBe Status.INTERNAL_SERVER_ERROR
 
-    agentApplicationRepo.findByApplicationReference(applicationReference).futureValue.value shouldBe agentApplicationSentForRisking withClue
+    agentApplicationRepo.findByApplicationReference(applicationReference).futureValue.value shouldBe agentApplicationSentToMinerva withClue
       "application unchanged — validate-first must fail BEFORE upserting the application"
     individualProvidedDetailsRepo.findByPersonReference(tdAll.personReference).futureValue.value.riskingOutcomeIndividual shouldBe None withClue
       "individual1 (referenced before the missing one) must not be updated"
@@ -432,7 +432,7 @@ extends ControllerSpec:
   "receiveRiskingOutcome overrides the existing outcome when the application is already RiskingCompleted — supports data correction (e.g. Minerva initially sent incorrect risking results and later resends the corrected outcome)" in:
     AuthStubs.stubInternalAuth()
     given Request[?] = tdAll.backendRequest
-    val staleCompletedApp = agentApplicationSentForRisking.copy(
+    val staleCompletedApp = agentApplicationSentToMinerva.copy(
       applicationState = ApplicationState.RiskingCompleted,
       riskingOutcomeApplication = Some(RiskingOutcomeApplication.FailedNonFixable(
         actualDecisionDate = emailsSentAtLocalDate,
@@ -499,7 +499,7 @@ extends ControllerSpec:
   "receiveRiskingOutcome applies the outcome even when the application is in an unexpected state (e.g. Started) — the anomaly is logged as a warning so ops can investigate, but the update is not silently dropped" in:
     AuthStubs.stubInternalAuth()
     given Request[?] = tdAll.backendRequest
-    val startedApp = agentApplicationSentForRisking.copy(applicationState = ApplicationState.Started)
+    val startedApp = agentApplicationSentToMinerva.copy(applicationState = ApplicationState.Started)
     agentApplicationRepo.upsert(startedApp).futureValue
     individualProvidedDetailsRepo.upsert(tdAll.providedDetails.afterFinished).futureValue
 

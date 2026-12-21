@@ -81,7 +81,7 @@ extends BackendController(cc):
                 logger.warn(message)
                 Future.successful(NotFound(message))
               case Some(agentApplication) =>
-                if agentApplication.applicationState =!= ApplicationState.SentForRisking then
+                if agentApplication.applicationState =!= ApplicationState.SentToMinerva then
                   logger.warn(
                     s"receiveRiskingOutcome for applicationReference [${applicationReference.value}] in unexpected state [${agentApplication.applicationState}] "
                   )
