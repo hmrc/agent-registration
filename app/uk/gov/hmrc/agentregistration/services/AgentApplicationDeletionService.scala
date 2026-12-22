@@ -37,16 +37,15 @@ class AgentApplicationDeletionService @Inject() (
 extends RequestAwareLogging:
 
   def processDeletions()(using RequestHeader): Future[Unit] =
-    logger.info("Deleting Expired applications: Started...")
+    logger.info("Deleting applications: Started...")
     for
       agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findExpiredDueForDeletion()
-      _ = logger.info(s"Deleting Expired applications: found ${agentApplications.size}")
+      _ = logger.info(s"Deleting applications: found ${agentApplications.size} due for deletion")
       deletedCount: Int <-
         ProcessInSequence
           .processAllInSequence(agentApplications)(deleteWithIndividualsAndAmlsEvidence):
-            case (throwable, agentApplication) =>
-              logger.error(s"Deleting Expired applications: FAILED for ${agentApplication.applicationReference.value}", throwable)
-      _ = logger.info(s"Deleting Expired applications: deleted $deletedCount of ${agentApplications.size} DONE")
+            case (throwable, agentApplication) => logger.error(s"Deleting applications: FAILED for ${agentApplication.applicationReference.value}", throwable)
+      _ = logger.info(s"Deleting applications: deleted $deletedCount of ${agentApplications.size} DONE")
     yield ()
 
   def deleteWithIndividuals(agentApplication: AgentApplication): Future[Unit] =

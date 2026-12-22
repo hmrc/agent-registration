@@ -25,10 +25,10 @@ import uk.gov.hmrc.agentregistration.testsupport.testdata.AgentApplicationPrecon
 
 import java.time.Duration
 
-class ApplicationExpiryServiceSpec
+class UnsubmittedExpiryServiceSpec
 extends ISpec:
 
-  private lazy val applicationExpiryService: ApplicationExpiryService = app.injector.instanceOf[ApplicationExpiryService]
+  private lazy val unsubmittedExpiryService: UnsubmittedExpiryService = app.injector.instanceOf[UnsubmittedExpiryService]
   private lazy val agentApplicationRepo: AgentApplicationRepo = app.injector.instanceOf[AgentApplicationRepo]
 
   private given RequestHeader = tdAll.fakeBackendRequest
@@ -40,7 +40,7 @@ extends ISpec:
       overdue.shouldHaveExpiryDateInThePast
       agentApplicationRepo.upsert(overdue).futureValue
 
-      applicationExpiryService.processExpiry().futureValue
+      unsubmittedExpiryService.processExpiry().futureValue
 
       agentApplicationRepo.findById(overdue.agentApplicationId).futureValue.value shouldBe overdue.makeExpired withClue
         s"state=${havingExpiryDate.applicationState}"
@@ -53,7 +53,7 @@ extends ISpec:
         "precondition: the expiry date must be further back than the grace period"
       agentApplicationRepo.upsert(longOverdue).futureValue
 
-      applicationExpiryService.processExpiry().futureValue
+      unsubmittedExpiryService.processExpiry().futureValue
 
       val expired: AgentApplication = agentApplicationRepo.findById(longOverdue.agentApplicationId).futureValue.value
       expired shouldBe longOverdue.makeExpired withClue s"state=${havingExpiryDate.applicationState}"

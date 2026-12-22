@@ -25,21 +25,20 @@ import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTran
 import uk.gov.hmrc.agentregistration.testsupport.ISpec
 import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.EmailStubs
 
-class EmailServiceForExpiredApplicationsSpec
+class EmailServiceForUnsubmittedDeletedSpec
 extends ISpec:
 
-  private lazy val emailServiceForExpiredApplications: EmailServiceForExpiredApplications = app.injector.instanceOf[EmailServiceForExpiredApplications]
+  private lazy val emailServiceForUnsubmittedDeleted: EmailServiceForUnsubmittedDeleted = app.injector.instanceOf[EmailServiceForUnsubmittedDeleted]
   private lazy val agentApplicationRepo: AgentApplicationRepo = app.injector.instanceOf[AgentApplicationRepo]
 
   private given RequestHeader = tdAll.fakeBackendRequest
 
   private def expectedEmail(agentApplication: AgentApplication): SendEmailRequest = SendEmailRequest(
     to = Seq(tdAll.applicantEmailAddress),
-    templateId = EmailTemplateId.ApplicationExpired,
+    templateId = EmailTemplateId.ApplicationDeleted,
     parameters = Map(
       "agentName" -> tdAll.applicantName.value,
-      "applicationRef" -> agentApplication.applicationReference.value,
-      "deletionDate" -> "9 January 2060"
+      "applicationRef" -> agentApplication.applicationReference.value
     )
   )
 
@@ -52,16 +51,16 @@ extends ISpec:
 
   Seq(
     TestCase(
-      description = "sends the expired email to the verified applicant email and records it as sent",
-      agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpired,
+      description = "sends the deletion email to the verified applicant email and records it as sent",
+      agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDueForDeletion,
       emailSendSuccessfully = true,
-      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDeletionEmailSent
     ),
     TestCase(
-      description = "does not record the expired email as sent when the email service fails, so it is retried on the next run",
-      agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpired,
+      description = "does not record the deletion email as sent when the email service fails",
+      agentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDueForDeletion,
       emailSendSuccessfully = false,
-      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpired
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDueForDeletion
     )
   ).foreach: testCase =>
     s"processEmails ${testCase.description}" in:
@@ -70,18 +69,20 @@ extends ISpec:
       else EmailStubs.stubSendEmailFailure(expectedEmail(testCase.agentApplication))
       agentApplicationRepo.upsert(testCase.agentApplication).futureValue
 
-      emailServiceForExpiredApplications.processEmails().futureValue
+      emailServiceForUnsubmittedDeleted.processEmails().futureValue
 
       EmailStubs.verifySendEmail(count = 1)
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
 
-  "processEmails sends the expired email to the verified applicant email when the verified agent email is different" in:
-    val expired: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeOverdue.makeExpired
-    val expiredEmailSent: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeOverdue.makeExpiredEmailSent
-    EmailStubs.stubSendEmail(expectedEmail(expired))
-    agentApplicationRepo.upsert(expired).futureValue
+  "processEmails sends the deletion email to the verified applicant email when the verified agent email is different" in:
+    val dueForDeletion: AgentApplication =
+      tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeOverdue.makeExpiredEmailSent.makeDueForDeletion
+    val deletionEmailSent: AgentApplication =
+      tdAll.agentApplicationLlp.afterAgentDetailsCompleteWithOtherAgentEmail.makeOverdue.makeExpiredEmailSent.makeDeletionEmailSent
+    EmailStubs.stubSendEmail(expectedEmail(dueForDeletion))
+    agentApplicationRepo.upsert(dueForDeletion).futureValue
 
-    emailServiceForExpiredApplications.processEmails().futureValue
+    emailServiceForUnsubmittedDeleted.processEmails().futureValue
 
     EmailStubs.verifySendEmail(count = 1)
-    agentApplicationRepo.findById(expired.agentApplicationId).futureValue.value shouldBe expiredEmailSent
+    agentApplicationRepo.findById(dueForDeletion.agentApplicationId).futureValue.value shouldBe deletionEmailSent

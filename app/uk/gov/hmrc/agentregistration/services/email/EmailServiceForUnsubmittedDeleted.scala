@@ -35,19 +35,19 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 @Singleton
-class EmailServiceForExpiredApplications @Inject() (
+class EmailServiceForUnsubmittedDeleted @Inject() (
   emailConnector: EmailConnector,
   agentApplicationRepo: AgentApplicationRepo,
   clock: Clock
 )(using ExecutionContext)
 extends RequestAwareLogging:
 
-  private val emailTemplateId: EmailTemplateId = EmailTemplateId.ApplicationExpired
+  private val emailTemplateId: EmailTemplateId = EmailTemplateId.ApplicationDeleted
 
   def processEmails()(using RequestHeader): Future[Unit] =
     for
-      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findExpiredReadyForExpiredEmail()
-      _ = logger.info(s"Found ${agentApplications.size} expired applications due for the $emailTemplateId email")
+      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findUnsubmittedForDeletionEmail()
+      _ = logger.info(s"Found ${agentApplications.size} expired unsubmitted applications past the grace period due for the $emailTemplateId email")
       emailsSentSuccessCount: Int <-
         ProcessInSequence
           .processAllInSequence(agentApplications)(process):
@@ -67,19 +67,16 @@ extends RequestAwareLogging:
     yield ()
 
   private def markEmailSent(agentApplication: AgentApplication): Future[Unit] = agentApplicationRepo
-    .upsert(agentApplication.modify(_.expiredEmailSentAt).setTo(Some(Instant.now(clock))))
+    .upsert(agentApplication.modify(_.deletionEmailSentAt).setTo(Some(Instant.now(clock))))
 
   def makeSendEmailRequest(
     agentApplication: AgentApplication,
     emailRecipient: EmailRecipient
-  ): SendEmailRequest =
-    val postExpiryGracePeriodEndsAt: Instant = agentApplication.postExpiryGracePeriodEndsAt.getOrThrowExpectedDataMissing("postExpiryGracePeriodEndsAt")
-    SendEmailRequest(
-      to = Seq(emailRecipient.emailAddress),
-      templateId = emailTemplateId,
-      parameters = Map(
-        "agentName" -> emailRecipient.applicantName.value,
-        "applicationRef" -> agentApplication.applicationReference.value,
-        "deletionDate" -> EmailDateFormatter.format(postExpiryGracePeriodEndsAt)
-      )
+  ): SendEmailRequest = SendEmailRequest(
+    to = Seq(emailRecipient.emailAddress),
+    templateId = emailTemplateId,
+    parameters = Map(
+      "agentName" -> emailRecipient.applicantName.value,
+      "applicationRef" -> agentApplication.applicationReference.value
     )
+  )

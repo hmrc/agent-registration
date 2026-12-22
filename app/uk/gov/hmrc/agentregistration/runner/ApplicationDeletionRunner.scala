@@ -18,7 +18,7 @@ package uk.gov.hmrc.agentregistration.runner
 
 import play.api.mvc.RequestHeader
 import uk.gov.hmrc.agentregistration.services.AgentApplicationDeletionService
-import uk.gov.hmrc.agentregistration.services.email.EmailServiceForDeletedApplications
+import uk.gov.hmrc.agentregistration.services.email.EmailServiceForUnsubmittedDeleted
 import uk.gov.hmrc.agentregistration.util.EmptyRequest
 import uk.gov.hmrc.agentregistration.shared.util.ProcessInSequence
 import uk.gov.hmrc.agentregistration.util.RequestAwareLogging
@@ -30,13 +30,13 @@ import scala.concurrent.Future
 
 @Singleton
 class ApplicationDeletionRunner @Inject() (
-  emailServiceForDeletedApplications: EmailServiceForDeletedApplications,
+  emailServiceForUnsubmittedDeleted: EmailServiceForUnsubmittedDeleted,
   agentApplicationDeletionService: AgentApplicationDeletionService
 )(using ec: ExecutionContext)
 extends RequestAwareLogging:
 
   val stages: Seq[Stage] = Seq(
-    Stage(name = "EmailServiceForDeletedApplications.processEmails", run = emailServiceForDeletedApplications.processEmails()),
+    Stage(name = "EmailServiceForUnsubmittedDeleted.processEmails", run = emailServiceForUnsubmittedDeleted.processEmails()),
     Stage(name = "AgentApplicationDeletionService.processDeletions", run = agentApplicationDeletionService.processDeletions())
   )
 

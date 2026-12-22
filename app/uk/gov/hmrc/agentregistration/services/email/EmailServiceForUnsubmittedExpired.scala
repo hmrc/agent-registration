@@ -18,7 +18,6 @@ package uk.gov.hmrc.agentregistration.services.email
 
 import com.softwaremill.quicklens.modify
 import play.api.mvc.RequestHeader
-import uk.gov.hmrc.agentregistration.config.AppConfig
 import uk.gov.hmrc.agentregistration.connectors.email.EmailConnector
 import uk.gov.hmrc.agentregistration.connectors.email.EmailTemplateId
 import uk.gov.hmrc.agentregistration.connectors.email.SendEmailRequest
@@ -34,23 +33,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.jdk.DurationConverters.*
 
 @Singleton
-class EmailServiceForExpiryReminders @Inject() (
+class EmailServiceForUnsubmittedExpired @Inject() (
   emailConnector: EmailConnector,
   agentApplicationRepo: AgentApplicationRepo,
-  appConfig: AppConfig,
   clock: Clock
 )(using ExecutionContext)
 extends RequestAwareLogging:
 
-  private val emailTemplateId: EmailTemplateId = EmailTemplateId.ApplicationExpiryReminder
+  private val emailTemplateId: EmailTemplateId = EmailTemplateId.ApplicationExpired
 
   def processEmails()(using RequestHeader): Future[Unit] =
     for
-      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findUnsubmittedApplicationsForExpiryReminderEmail()
-      _ = logger.info(s"Found ${agentApplications.size} unsubmitted applications due for the $emailTemplateId email")
+      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findUnsubmittedForExpiredEmail()
+      _ = logger.info(s"Found ${agentApplications.size} expired unsubmitted applications due for the $emailTemplateId email")
       emailsSentSuccessCount: Int <-
         ProcessInSequence
           .processAllInSequence(agentApplications)(process):
@@ -70,20 +67,19 @@ extends RequestAwareLogging:
     yield ()
 
   private def markEmailSent(agentApplication: AgentApplication): Future[Unit] = agentApplicationRepo
-    .upsert(agentApplication.modify(_.expiryReminderEmailSentAt).setTo(Some(Instant.now(clock))))
+    .upsert(agentApplication.modify(_.expiredEmailSentAt).setTo(Some(Instant.now(clock))))
 
   def makeSendEmailRequest(
     agentApplication: AgentApplication,
     emailRecipient: EmailRecipient
   ): SendEmailRequest =
-    val applicationExpiresAt: Instant = agentApplication.applicationExpiresAt.getOrThrowExpectedDataMissing("applicationExpiresAt")
+    val postExpiryGracePeriodEndsAt: Instant = agentApplication.postExpiryGracePeriodEndsAt.getOrThrowExpectedDataMissing("postExpiryGracePeriodEndsAt")
     SendEmailRequest(
       to = Seq(emailRecipient.emailAddress),
       templateId = emailTemplateId,
       parameters = Map(
         "agentName" -> emailRecipient.applicantName.value,
         "applicationRef" -> agentApplication.applicationReference.value,
-        "expiryDate" -> EmailDateFormatter.format(applicationExpiresAt),
-        "deletionDate" -> EmailDateFormatter.format(applicationExpiresAt.plus(appConfig.postExpiryGracePeriod.toJava))
+        "deletionDate" -> EmailDateFormatter.format(postExpiryGracePeriodEndsAt)
       )
     )

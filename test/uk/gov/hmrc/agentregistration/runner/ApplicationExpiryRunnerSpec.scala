@@ -24,6 +24,8 @@ import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTran
 import uk.gov.hmrc.agentregistration.testsupport.ISpec
 import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.EmailStubs
 
+import java.time.Duration
+
 class ApplicationExpiryRunnerSpec
 extends ISpec:
 
@@ -37,7 +39,7 @@ extends ISpec:
       "agentName" -> tdAll.applicantName.value,
       "applicationRef" -> agentApplication.applicationReference.value,
       "expiryDate" -> "5 December 2059",
-      "deletionDate" -> "19 January 2060"
+      "deletionDate" -> "20 January 2060"
     )
   )
 
@@ -51,6 +53,25 @@ extends ISpec:
     )
   )
 
+  private def expectedFailedFixableReminderEmail(agentApplication: AgentApplication): SendEmailRequest = SendEmailRequest(
+    to = Seq(tdAll.applicantEmailAddress),
+    templateId = EmailTemplateId.ApplicationFixableFailureExpiryReminder,
+    parameters = Map(
+      "agentName" -> tdAll.applicantName.value,
+      "applicationRef" -> agentApplication.applicationReference.value,
+      "expiryDate" -> "5 December 2059"
+    )
+  )
+
+  private def expectedFailedFixableExpiredEmail(agentApplication: AgentApplication): SendEmailRequest = SendEmailRequest(
+    to = Seq(tdAll.applicantEmailAddress),
+    templateId = EmailTemplateId.ApplicationFixableFailureExpired,
+    parameters = Map(
+      "agentName" -> tdAll.applicantName.value,
+      "applicationRef" -> agentApplication.applicationReference.value
+    )
+  )
+
   private final case class TestCase(
     description: String,
     agentApplication: AgentApplication,
@@ -59,11 +80,14 @@ extends ISpec:
     expectedAgentApplicationAfterRun: AgentApplication
   )
 
-  "stages lists the expiry, then the reminder emails, then the expired emails" in:
+  "stages lists the two expiries, then the reminder emails, then the expired emails" in:
     applicationExpiryRunner.stages.map(_.name) shouldBe Seq(
-      "ApplicationExpiryService.processExpiry",
-      "EmailServiceForExpiryReminders.processEmails",
-      "EmailServiceForExpiredApplications.processEmails"
+      "UnsubmittedExpiryService.processExpiry",
+      "FailedFixableExpiryService.processExpiry",
+      "EmailServiceForUnsubmittedReminder.processEmails",
+      "EmailServiceForFailedFixableReminder.processEmails",
+      "EmailServiceForUnsubmittedExpired.processEmails",
+      "EmailServiceForFailedFixableExpired.processEmails"
     )
 
   Seq(
@@ -87,6 +111,20 @@ extends ISpec:
       emailSendSuccessfully = true,
       expectedEmail = expectedExpiredEmail(tdAll.agentApplicationLlp.afterContactDetailsComplete),
       expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeLongOverdue.makeExpiredEmailSent
+    ),
+    TestCase(
+      description = "sends the reminder to a failed fixable application with 10 days left",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionExpiringIn(Duration.ofDays(10)),
+      emailSendSuccessfully = true,
+      expectedEmail = expectedFailedFixableReminderEmail(tdAll.agentApplicationLlp.afterRiskingCompletedFixable),
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionReminderEmailSent
+    ),
+    TestCase(
+      description = "expires a failed fixable application and sends its expired email in the same run",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed,
+      emailSendSuccessfully = true,
+      expectedEmail = expectedFailedFixableExpiredEmail(tdAll.agentApplicationLlp.afterRiskingCompletedFixable),
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpiredEmailSent
     ),
     TestCase(
       description = "expires the application, with no expired email recorded, when the email service fails, so the next run retries",

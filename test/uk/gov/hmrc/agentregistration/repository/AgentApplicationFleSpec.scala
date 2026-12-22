@@ -91,12 +91,12 @@ extends ISpec:
     repo.upsert(record).futureValue
     repo.findByApplicationReference(record.applicationReference).futureValue.value shouldBe record
 
-  "with FLE enabled findExpiredReadyForExpiredEmail still finds an application with a verified email address (isVerified stays plaintext)" in:
+  "with FLE enabled findUnsubmittedForExpiredEmail still finds an application with a verified email address (isVerified stays plaintext)" in:
     val expired: AgentApplication = tdAll.agentApplicationLlp.afterAgentDetailsComplete.makeOverdue.makeExpired
     repo.upsert(expired).futureValue
-    repo.findExpiredReadyForExpiredEmail().futureValue shouldBe Seq(expired)
+    repo.findUnsubmittedForExpiredEmail().futureValue shouldBe Seq(expired)
 
-  "with FLE enabled findExpiredReadyForExpiredEmail still does not find an application with an unverified email address" in:
+  "with FLE enabled findUnsubmittedForExpiredEmail still does not find an application with an unverified email address" in:
     val expired: AgentApplication = tdAll.agentApplicationLlp.afterContactDetailsWithUnverifiedEmail.makeOverdue.makeExpired
     repo.upsert(expired).futureValue
-    repo.findExpiredReadyForExpiredEmail().futureValue shouldBe empty
+    repo.findUnsubmittedForExpiredEmail().futureValue shouldBe empty

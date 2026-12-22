@@ -32,6 +32,7 @@ import uk.gov.hmrc.agentregistration.shared.individual.IndividualProvidedDetails
 import uk.gov.hmrc.agentregistration.shared.risking.*
 import uk.gov.hmrc.common.shared.util.Errors.getOrThrowExpectedDataMissing
 import uk.gov.hmrc.common.shared.util.SafeEquals.=!=
+import uk.gov.hmrc.agentregistration.shared.util.InstantExtensions.toLocalDate
 import uk.gov.hmrc.agentregistration.shared.util.ProcessInSequence
 import uk.gov.hmrc.agentregistration.shared.ApplicationState.SentToMinerva
 import uk.gov.hmrc.agentregistration.shared.risking.updates.UpdateApplicationStateSentToMinervaRequest
@@ -80,7 +81,7 @@ extends BackendController(cc):
                 logger.warn(message)
                 Future.successful(NotFound(message))
               case Some(agentApplication) =>
-                if agentApplication.applicationState =!= ApplicationState.SentForRisking then
+                if agentApplication.applicationState =!= ApplicationState.SentToMinerva then
                   logger.warn(
                     s"receiveRiskingOutcome for applicationReference [${applicationReference.value}] in unexpected state [${agentApplication.applicationState}] "
                   )
@@ -114,6 +115,7 @@ extends BackendController(cc):
         agentApplication
           .modify(_.riskingOutcomeApplication).setTo(Some(riskingOutcomeApplication))
           .modify(_.riskingOutcomeEntity).setTo(Some(riskingOutcomeEntity))
+          .modify(_.expiryReminderEmailSentAt).setTo(None)
           .modify(_.applicationState).setTo(ApplicationState.RiskingCompleted)
       )
     yield ()
@@ -137,11 +139,7 @@ extends BackendController(cc):
         yield individualProvidedDetailsList :+ individualProvidedDetails.modify(_.riskingOutcomeIndividual).setTo(Some(riskingOutcomeIndividual))
 
   private def makeRiskingOutcomeApplicationOutcome(riskingOutcomeRequest: RiskingOutcomeRequest): RiskingOutcomeApplication =
-    val actualDecisionDate: LocalDate =
-      riskingOutcomeRequest
-        .emailsSentAt
-        .atZone(AppConfig.zoneId)
-        .toLocalDate
+    val actualDecisionDate: LocalDate = riskingOutcomeRequest.emailsSentAt.toLocalDate
 
     riskingOutcomeRequest.applicationOutcome match
       case RiskingOutcome.Approved => RiskingOutcomeApplication.Approved(actualDecisionDate)

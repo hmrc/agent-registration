@@ -27,6 +27,10 @@ enum EmailTemplateId(val id: String):
   extends EmailTemplateId("agent_registration_application_expired")
   case ApplicationDeleted
   extends EmailTemplateId("agent_registration_application_deleted")
+  case ApplicationFixableFailureExpiryReminder
+  extends EmailTemplateId("agent_registration_application_fixable_failure_expiry_reminder")
+  case ApplicationFixableFailureExpired
+  extends EmailTemplateId("agent_registration_application_fixable_failure_expired")
 
 object EmailTemplateId:
 

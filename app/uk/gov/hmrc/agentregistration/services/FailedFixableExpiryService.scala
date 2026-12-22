@@ -26,14 +26,14 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 @Singleton
-class ApplicationExpiryService @Inject() (
+class FailedFixableExpiryService @Inject() (
   agentApplicationRepo: AgentApplicationRepo
 )(using ExecutionContext)
 extends RequestAwareLogging:
 
   def processExpiry()(using RequestHeader): Future[Unit] =
-    logger.info("Expiring unsubmitted applications: Started...")
+    logger.info("Expiring failed fixable applications: Started...")
     agentApplicationRepo
-      .expireUnsubmittedApplications()
+      .expireFailedFixableApplications()
       .map: modifiedCount =>
-        logger.info(s"Expiring unsubmitted applications: marked $modifiedCount as Expired DONE")
+        logger.info(s"Expiring failed fixable applications: marked $modifiedCount as Expired DONE")

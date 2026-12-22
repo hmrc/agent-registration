@@ -23,31 +23,33 @@ import uk.gov.hmrc.agentregistration.connectors.email.EmailTemplateId
 import uk.gov.hmrc.agentregistration.connectors.email.SendEmailRequest
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
+import uk.gov.hmrc.agentregistration.shared.risking.RiskingOutcomeApplication
 import uk.gov.hmrc.common.shared.util.Errors.getOrThrowExpectedDataMissing
 import uk.gov.hmrc.agentregistration.shared.util.ProcessInSequence
 import uk.gov.hmrc.agentregistration.util.RequestAwareLogging
 
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 
 @Singleton
-class EmailServiceForDeletedApplications @Inject() (
+class EmailServiceForFailedFixableReminder @Inject() (
   emailConnector: EmailConnector,
   agentApplicationRepo: AgentApplicationRepo,
   clock: Clock
 )(using ExecutionContext)
 extends RequestAwareLogging:
 
-  private val emailTemplateId: EmailTemplateId = EmailTemplateId.ApplicationDeleted
+  private val emailTemplateId: EmailTemplateId = EmailTemplateId.ApplicationFixableFailureExpiryReminder
 
   def processEmails()(using RequestHeader): Future[Unit] =
     for
-      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findExpiredReadyForDeletionEmail()
-      _ = logger.info(s"Found ${agentApplications.size} expired applications past the grace period due for the $emailTemplateId email")
+      agentApplications: Seq[AgentApplication] <- agentApplicationRepo.findFailedFixableForExpiryReminderEmail()
+      _ = logger.info(s"Found ${agentApplications.size} failed fixable applications due for the $emailTemplateId email")
       emailsSentSuccessCount: Int <-
         ProcessInSequence
           .processAllInSequence(agentApplications)(process):
@@ -67,16 +69,22 @@ extends RequestAwareLogging:
     yield ()
 
   private def markEmailSent(agentApplication: AgentApplication): Future[Unit] = agentApplicationRepo
-    .upsert(agentApplication.modify(_.deletionEmailSentAt).setTo(Some(Instant.now(clock))))
+    .upsert(agentApplication.modify(_.expiryReminderEmailSentAt).setTo(Some(Instant.now(clock))))
 
   def makeSendEmailRequest(
     agentApplication: AgentApplication,
     emailRecipient: EmailRecipient
-  ): SendEmailRequest = SendEmailRequest(
-    to = Seq(emailRecipient.emailAddress),
-    templateId = emailTemplateId,
-    parameters = Map(
-      "agentName" -> emailRecipient.applicantName.value,
-      "applicationRef" -> agentApplication.applicationReference.value
+  ): SendEmailRequest =
+    val correctiveActionExpiryDate: LocalDate = agentApplication
+      .riskingOutcomeApplication
+      .collect { case failedFixable: RiskingOutcomeApplication.FailedFixable => failedFixable.correctiveActionExpiryDate }
+      .getOrThrowExpectedDataMissing("correctiveActionExpiryDate")
+    SendEmailRequest(
+      to = Seq(emailRecipient.emailAddress),
+      templateId = emailTemplateId,
+      parameters = Map(
+        "agentName" -> emailRecipient.applicantName.value,
+        "applicationRef" -> agentApplication.applicationReference.value,
+        "expiryDate" -> EmailDateFormatter.format(correctiveActionExpiryDate)
+      )
     )
-  )

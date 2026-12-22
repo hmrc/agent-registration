@@ -28,44 +28,121 @@ import uk.gov.hmrc.agentregistration.testsupport.testdata.TdAll.tdAll
 class DataIntegritySpec
 extends UnitSpec:
 
-  "accepts the test data, which is what makes the rules worth having" in:
-    DataIntegrity.violations(tdAll.agentApplicationLlp.afterResubmitted) shouldBe Seq.empty
-    DataIntegrity.violations(tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeDueForDeletion) shouldBe Seq.empty
+  private final case class TestCase(
+    description: String,
+    agentApplication: AgentApplication,
+    expectedViolations: Seq[String]
+  )
 
-  "rejects an application that expires before it was created" in:
-    val impossible: AgentApplication = tdAll
-      .agentApplicationLlp
-      .afterStarted
-      .copy(applicationExpiresAt = Some(tdAll.createdAt.minus(Duration.ofDays(1))))
-    DataIntegrity.violations(impossible) should have size 1
-    DataIntegrity.violations(impossible).mkString should include("an application expires after it is created")
+  Seq(
+    TestCase(
+      description = "finds no violation for a resubmitted application",
+      agentApplication = tdAll.agentApplicationLlp.afterResubmitted,
+      expectedViolations = Seq.empty
+    ),
+    TestCase(
+      description = "finds no violation for an unsubmitted application expired and due for deletion",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterStarted.makeOverdue.makeExpired.makeDueForDeletion,
+      expectedViolations = Seq.empty
+    ),
+    TestCase(
+      description = "finds no violation for an expired failed fixable application",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired,
+      expectedViolations = Seq.empty
+    ),
+    TestCase(
+      description = "finds no violation for an expired failed fixable application with its emails sent",
+      agentApplication =
+        tdAll
+          .agentApplicationGeneralPartnership
+          .afterRiskingCompletedFixable
+          .makeCorrectiveActionLapsed
+          .makeExpiredEmailSent
+          .makeDeletionEmailSent,
+      expectedViolations = Seq.empty
+    ),
+    TestCase(
+      description = "finds no violation for a deletion email sent on the day the grace period ends",
+      agentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofHours(1)).copy(
+        deletionEmailSentAt = Some(tdAll.now)
+      ),
+      expectedViolations = Seq.empty
+    ),
+    TestCase(
+      description = "finds a violation for a deletion email sent the day before the grace period ends",
+      agentApplication = tdAll.agentApplicationLlp.afterStarted.makeOverdue.makeExpired.makeGracePeriodEndingIn(Duration.ofDays(1)).copy(
+        deletionEmailSentAt = Some(tdAll.now)
+      ),
+      expectedViolations = Seq("deletionEmailSentAt should not be before postExpiryGracePeriodEndsAt in Expired state")
+    ),
+    TestCase(
+      description = "finds a violation for an application that expires before it was created",
+      agentApplication = tdAll.agentApplicationLimitedPartnership.afterStarted.copy(
+        applicationExpiresAt = Some(tdAll.createdAt.minus(Duration.ofDays(1)))
+      ),
+      expectedViolations = Seq("an application expires after it is created, but 2059-11-14T16:33:51.880Z is not after 2059-11-15T16:33:51.880Z")
+    ),
+    TestCase(
+      description = "finds a violation for an application submitted before it was created",
+      agentApplication = tdAll.agentApplicationScottishLimitedPartnership.afterDeclarationSubmitted.copy(
+        submittedAt = Some(tdAll.createdAt.minusSeconds(1))
+      ),
+      expectedViolations = Seq("an application is submitted after it is created, but 2059-11-15T16:33:50.880Z is not after 2059-11-15T16:33:51.880Z")
+    ),
+    TestCase(
+      description = "finds both violations for a grace period ending before the expiry",
+      agentApplication = tdAll.agentApplicationScottishPartnership.afterStarted.makeOverdue.makeExpired.copy(
+        postExpiryGracePeriodEndsAt = Some(tdAll.expiredAt.minusSeconds(1))
+      ),
+      expectedViolations = Seq(
+        "expiredAt should not be after postExpiryGracePeriodEndsAt in Expired state",
+        "the grace period ends after the application expired, but 2059-11-25T16:33:50.880Z is not after 2059-11-25T16:33:51.880Z"
+      )
+    ),
+    TestCase(
+      description = "finds both violations for an expired application with no expiry dates",
+      agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.copy(
+        expiredAt = None,
+        postExpiryGracePeriodEndsAt = None
+      ),
+      expectedViolations = Seq(
+        "postExpiryGracePeriodEndsAt should be defined in Expired state",
+        "expiredAt should be defined in Expired state"
+      )
+    ),
+    TestCase(
+      description = "finds a violation for an expired failed non-fixable application",
+      agentApplication = tdAll.agentApplicationSoleTrader.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.copy(
+        riskingOutcomeApplication = Some(tdAll.riskingOutcomeApplication.failedNonFixable)
+      ),
+      expectedViolations = Seq("riskingOutcomeApplication should be FailedFixable in Expired state after submission")
+    ),
+    TestCase(
+      description = "finds both violations for an application expired before its risking outcome",
+      agentApplication = tdAll.agentApplicationLimitedCompany.afterRiskingCompletedFixable.makeCorrectiveActionLapsed.makeExpired.copy(
+        riskingOutcomeApplication = None,
+        riskingOutcomeEntity = None
+      ),
+      expectedViolations = Seq(
+        "riskingOutcomeApplication should be FailedFixable in Expired state after submission",
+        "riskingOutcomeEntity should be defined in Expired state after submission"
+      )
+    )
+  ).foreach: testCase =>
+    s"violations ${testCase.description}" in:
+      DataIntegrity.violations(testCase.agentApplication) shouldBe
+        testCase.expectedViolations.map(violation => s"integrity check failed [applicationReference=APPREF123]: $violation")
 
-  "rejects an application submitted before it was created" in:
-    val impossible: AgentApplication = tdAll
-      .agentApplicationLlp
-      .afterDeclarationSubmitted
-      .copy(submittedAt = Some(tdAll.createdAt.minusSeconds(1)))
-    DataIntegrity.violations(impossible).mkString should include("an application is submitted after it is created")
-
-  "rejects a grace period that ends before the application expired" in:
-    val impossible: AgentApplication = tdAll
-      .agentApplicationLlp
-      .afterStarted
-      .makeOverdue
-      .makeExpired
-      .copy(postExpiryGracePeriodEndsAt = Some(tdAll.expiredAt.minusSeconds(1)))
-    DataIntegrity.violations(impossible).mkString should include("the grace period ends after the application expired")
-
-  "accepts an individual created after its application" in:
+  "violations finds no violation for an individual created after its application" in:
     DataIntegrity.violations(individual, application) shouldBe Seq.empty
 
-  "rejects an individual created before its application" in:
-    val impossible: IndividualProvidedDetails = individual.copy(createdAt = application.createdAt.minusSeconds(1))
-    DataIntegrity.violations(impossible, application).mkString should include("should be after the application was created")
+  "violations finds a violation for an individual created before its application" in:
+    val createdBeforeApplication: IndividualProvidedDetails = individual.copy(createdAt = application.createdAt.minusSeconds(1))
+    DataIntegrity.violations(createdBeforeApplication, application).mkString should include("should be after the application was created")
 
-  "rejects an individual that belongs to a different application" in:
-    val other: AgentApplicationLlp = application.copy(_id = AgentApplicationId("another-application"))
-    DataIntegrity.violations(individual, other).mkString should include("belongs to")
+  "violations finds a violation for an individual that belongs to a different application" in:
+    val anotherApplication: AgentApplicationLlp = application.copy(_id = AgentApplicationId("another-application"))
+    DataIntegrity.violations(individual, anotherApplication).mkString should include("belongs to")
 
   private def application: AgentApplicationLlp = tdAll.agentApplicationLlp.afterDeclarationSubmitted
 
