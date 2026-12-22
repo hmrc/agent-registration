@@ -45,7 +45,7 @@ extends ControllerSpec:
     name: String,
     agentApplication: AgentApplication,
     individualProvidedDetails: IndividualProvidedDetails,
-    expectedAudit: Option[ApplicationDeleted]
+    expectedAudit: ApplicationDeleted
   )
 
   val manualApplicationDeletedTestCases: Seq[ManualApplicationDeletedTestCase] = Seq(
@@ -53,31 +53,31 @@ extends ControllerSpec:
       name = "using the delete button on the failed fixable outcome page",
       agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedFixable,
       individualProvidedDetails = tdAll.providedDetails.afterRiskedFixable,
-      expectedAudit = Some(ApplicationDeleted(
+      expectedAudit = ApplicationDeleted(
         applicationReference = tdAll.agentApplicationLlp.afterRiskingCompletedFixable.applicationReference,
         deletionReason = ApplicationDeleted.DeletionReason.afterFixableFailures,
         deletedBy = ApplicationDeleted.DeletedBy.applicant
-      ))
+      )
     ),
     ManualApplicationDeletedTestCase(
       name = "using the delete button on the failed non-fixable outcome page",
       agentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable,
       individualProvidedDetails = tdAll.providedDetails.afterRiskedNonFixable,
-      expectedAudit = Some(ApplicationDeleted(
+      expectedAudit = ApplicationDeleted(
         applicationReference = tdAll.agentApplicationLlp.afterRiskingCompletedNonFixable.applicationReference,
         deletionReason = ApplicationDeleted.DeletionReason.afterNonFixableFailures,
         deletedBy = ApplicationDeleted.DeletedBy.applicant
-      ))
+      )
     ),
     ManualApplicationDeletedTestCase(
       name = "using the delete button on the task list before submission",
       agentApplication = tdAll.agentApplicationLlp.afterAmlsCompleteWithEvidence,
       individualProvidedDetails = tdAll.providedDetails.afterStarted,
-      expectedAudit = Some(ApplicationDeleted(
+      expectedAudit = ApplicationDeleted(
         applicationReference = tdAll.agentApplicationLlp.afterAmlsCompleteWithEvidence.applicationReference,
         deletionReason = ApplicationDeleted.DeletionReason.beforeSubmission,
         deletedBy = ApplicationDeleted.DeletedBy.applicant
-      ))
+      )
     )
   )
 
@@ -105,13 +105,13 @@ extends ControllerSpec:
       agentApplicationRepo.findById(testCase.agentApplication.agentApplicationId).futureValue shouldBe None
       individualProvidedDetailsRepo.findForApplication(testCase.agentApplication.agentApplicationId).futureValue shouldBe empty
       AuthStubs.verifyAuthorise()
-      testCase.expectedAudit.foreach: expectedAudit =>
+      eventually:
         AuditStubs.verifyAuditSent(
           auditType = "ApplicationDeleted",
           detail = Json.obj(
-            "applicationReference" -> expectedAudit.applicationReference.value,
-            "deletionReason" -> expectedAudit.deletionReason.toString,
-            "deletedBy" -> expectedAudit.deletedBy.toString
+            "applicationReference" -> testCase.expectedAudit.applicationReference.value,
+            "deletionReason" -> testCase.expectedAudit.deletionReason.toString,
+            "deletedBy" -> testCase.expectedAudit.deletedBy.toString
           )
         )
 
