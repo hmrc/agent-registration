@@ -22,8 +22,10 @@ import uk.gov.hmrc.agentregistration.audit.AuditService
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.repository.providedetails.llp.IndividualProvidedDetailsRepo
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
+import uk.gov.hmrc.agentregistration.shared.ApplicationState
 import uk.gov.hmrc.agentregistration.shared.util.ProcessInSequence
 import uk.gov.hmrc.agentregistration.util.RequestAwareLogging
+import uk.gov.hmrc.common.shared.util.SafeEquals.===
 
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,10 +48,26 @@ extends RequestAwareLogging:
       _ = logger.info(s"Deleting applications: found ${agentApplications.size} due for deletion")
       deletedCount: Int <-
         ProcessInSequence
-          .processAllInSequence(agentApplications)(deleteWithIndividualsAndAmlsEvidence):
+          .processAllInSequence(agentApplications)(process):
             case (throwable, agentApplication) => logger.error(s"Deleting applications: FAILED for ${agentApplication.applicationReference.value}", throwable)
       _ = logger.info(s"Deleting applications: deleted $deletedCount of ${agentApplications.size} DONE")
     yield ()
+
+  private def process(agentApplication: AgentApplication)(using RequestHeader): Future[Unit] =
+    if (agentApplication.isAfterSentForRisking)
+      deleteWithIndividuals(
+        agentApplication = agentApplication,
+        deletionReason = makeDeletionReasonAfterSubmission(agentApplication),
+        deletedBy = ApplicationDeleted.DeletedBy.deletionScheduler
+      )
+    else
+      deleteWithIndividualsAndAmlsEvidence(agentApplication)
+
+  private def makeDeletionReasonAfterSubmission(agentApplication: AgentApplication): ApplicationDeleted.DeletionReason =
+    if (agentApplication.applicationState === ApplicationState.Expired)
+      ApplicationDeleted.DeletionReason.expiredAfterFixableFailures
+    else
+      ApplicationDeleted.DeletionReason.afterNonFixableFailures
 
   def deleteWithIndividuals(
     agentApplication: AgentApplication,
