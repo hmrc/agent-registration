@@ -17,6 +17,8 @@
 package uk.gov.hmrc.agentregistration.services
 
 import play.api.mvc.RequestHeader
+import uk.gov.hmrc.agentregistration.audit.ApplicationDeleted
+import uk.gov.hmrc.agentregistration.audit.AuditService
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.repository.providedetails.llp.IndividualProvidedDetailsRepo
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
@@ -32,7 +34,8 @@ import scala.concurrent.Future
 class AgentApplicationDeletionService @Inject() (
   agentApplicationRepo: AgentApplicationRepo,
   individualProvidedDetailsRepo: IndividualProvidedDetailsRepo,
-  objectStoreService: ObjectStoreService
+  objectStoreService: ObjectStoreService,
+  auditService: AuditService
 )(using ec: ExecutionContext)
 extends RequestAwareLogging:
 
@@ -48,16 +51,31 @@ extends RequestAwareLogging:
       _ = logger.info(s"Deleting applications: deleted $deletedCount of ${agentApplications.size} DONE")
     yield ()
 
-  def deleteWithIndividuals(agentApplication: AgentApplication): Future[Unit] =
+  def deleteWithIndividuals(
+    agentApplication: AgentApplication,
+    deletionReason: ApplicationDeleted.DeletionReason,
+    deletedBy: ApplicationDeleted.DeletedBy
+  )(using request: RequestHeader): Future[Unit] =
     for
       _ <- individualProvidedDetailsRepo.deleteByApplicationId(agentApplication.agentApplicationId)
-      _ <- agentApplicationRepo.removeById(agentApplication.agentApplicationId)
+      _ <- agentApplicationRepo
+        .removeById(agentApplication.agentApplicationId)
+        .map: _ =>
+          auditService.auditApplicationDeletion(
+            applicationReference = agentApplication.applicationReference,
+            deletionReason = deletionReason,
+            deletedBy = deletedBy
+          )
     yield ()
 
-  def deleteWithIndividualsAndAmlsEvidence(agentApplication: AgentApplication)(using request: RequestHeader): Future[Unit] =
+  private def deleteWithIndividualsAndAmlsEvidence(agentApplication: AgentApplication)(using request: RequestHeader): Future[Unit] =
     for
       _ <- deleteAmlsEvidence(agentApplication)
-      _ <- deleteWithIndividuals(agentApplication)
+      _ <- deleteWithIndividuals(
+        agentApplication = agentApplication,
+        deletionReason = ApplicationDeleted.DeletionReason.expiredBeforeSubmission, // this method is only called for unsubmitted applications
+        deletedBy = ApplicationDeleted.DeletedBy.deletionScheduler
+      )
     yield ()
 
   private def deleteAmlsEvidence(agentApplication: AgentApplication)(using request: RequestHeader): Future[Unit] =

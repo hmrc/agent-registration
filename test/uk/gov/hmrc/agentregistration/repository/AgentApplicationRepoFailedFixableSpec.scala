@@ -45,7 +45,7 @@ extends ISpec:
     s"expireFailedFixableApplications ${testCase.description}" in:
       repo.upsert(testCase.agentApplication).futureValue
 
-      repo.expireFailedFixableApplications().futureValue shouldBe testCase.expectedModifiedCount
+      repo.expireFailedFixableApplications().futureValue.size shouldBe testCase.expectedModifiedCount
 
       repo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
 

@@ -80,18 +80,18 @@ extends ISpec:
     s"expireUnsubmittedApplications ${testCase.description}" in:
       repo.upsert(testCase.agentApplication).futureValue
 
-      repo.expireUnsubmittedApplications().futureValue shouldBe testCase.expectedModifiedCount
+      repo.expireUnsubmittedApplications().futureValue.size shouldBe testCase.expectedModifiedCount
 
       repo.findById(testCase.agentApplication.agentApplicationId).futureValue.value shouldBe testCase.expectedAgentApplicationAfterRun
 
   "expireUnsubmittedApplications test cases contain all business types" in:
     expireUnsubmittedApplicationsTestCases.map(_.agentApplication.businessType).toSet shouldBe BusinessType.values.toSet
 
-  "expireUnsubmittedApplications returns the number of applications it expired" in:
+  "expireUnsubmittedApplications returns a list of application references of applications it expired" in:
     repo.upsert(tdAll.agentApplicationLlp.afterStarted.makeOverdue).futureValue
 
-    repo.expireUnsubmittedApplications().futureValue shouldBe 1L
-    repo.expireUnsubmittedApplications().futureValue shouldBe 0L withClue
+    repo.expireUnsubmittedApplications().futureValue shouldBe Seq(tdAll.agentApplicationLlp.afterStarted.makeOverdue.applicationReference)
+    repo.expireUnsubmittedApplications().futureValue shouldBe Seq.empty withClue
       "a second run has nothing left to expire"
 
   findExpiredDueForDeletionTestCases.foreach: testCase =>
@@ -112,9 +112,13 @@ extends ISpec:
     ),
     UpdateTestCase(
       description = "expires a GrsDataReceived application whose expiry date has passed",
-      agentApplication = tdAll.agentApplicationGeneralPartnership.afterGrsDataReceived.makeOverdue,
+      agentApplication = tdAll.agentApplicationGeneralPartnership.afterGrsDataReceived.makeOverdue.copy(applicationReference =
+        ApplicationReference("unique-2")
+      ),
       expectedModifiedCount = 1L,
-      expectedAgentApplicationAfterRun = tdAll.agentApplicationGeneralPartnership.afterGrsDataReceived.makeOverdue.makeExpired
+      expectedAgentApplicationAfterRun = tdAll.agentApplicationGeneralPartnership.afterGrsDataReceived.makeOverdue.makeExpired.copy(applicationReference =
+        ApplicationReference("unique-2")
+      )
     ),
     UpdateTestCase(
       description = "does not expire a SentForRisking application",

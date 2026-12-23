@@ -17,7 +17,10 @@
 package uk.gov.hmrc.agentregistration.services
 
 import play.api.http.Status
+import play.api.libs.json.Json
 import play.api.mvc.RequestHeader
+import uk.gov.hmrc.agentregistration.audit.ApplicationDeleted.DeletedBy
+import uk.gov.hmrc.agentregistration.audit.ApplicationDeleted.DeletionReason
 import uk.gov.hmrc.agentregistration.repository.AgentApplicationRepo
 import uk.gov.hmrc.agentregistration.repository.providedetails.llp.IndividualProvidedDetailsRepo
 import uk.gov.hmrc.agentregistration.shared.AgentApplication
@@ -26,10 +29,15 @@ import uk.gov.hmrc.agentregistration.shared.amls.AmlsEvidence
 import uk.gov.hmrc.agentregistration.shared.individual.IndividualProvidedDetails
 import uk.gov.hmrc.agentregistration.shared.testdata.agentapplication.ExpiryTransformations.*
 import uk.gov.hmrc.agentregistration.testsupport.ISpec
+import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.AuditStubs
 import uk.gov.hmrc.agentregistration.testsupport.wiremock.stubs.ObjectStoreStubs
 
 class AgentApplicationDeletionServiceSpec
 extends ISpec:
+
+  override protected def configOverrides: Map[String, Any] = Map[String, Any](
+    "auditing.enabled" -> true
+  )
 
   private lazy val agentApplicationDeletionService: AgentApplicationDeletionService = app.injector.instanceOf[AgentApplicationDeletionService]
   private lazy val agentApplicationRepo: AgentApplicationRepo = app.injector.instanceOf[AgentApplicationRepo]
@@ -40,6 +48,7 @@ extends ISpec:
   private lazy val individualProvidedDetails: IndividualProvidedDetails = tdAll.providedDetails.afterStarted
 
   "processDeletions deletes an application sent the deletion email whose grace period has ended, together with its individuals" in:
+    AuditStubs.stubAuditWrite()
     val deletionEmailSent: AgentApplication = tdAll.agentApplicationLlp.afterContactDetailsComplete.makeOverdue.makeExpiredEmailSent.makeDeletionEmailSent
     val agentApplicationId: AgentApplicationId = deletionEmailSent.agentApplicationId
     individualProvidedDetails.agentApplicationId shouldBe agentApplicationId withClue "precondition: the individual must belong to the application"
@@ -47,6 +56,16 @@ extends ISpec:
     individualProvidedDetailsRepo.upsert(individualProvidedDetails).futureValue
 
     agentApplicationDeletionService.processDeletions().futureValue
+
+    eventually:
+      AuditStubs.verifyAuditSent(
+        auditType = "ApplicationDeleted",
+        detail = Json.obj(
+          "applicationReference" -> deletionEmailSent.applicationReference.value,
+          "deletionReason" -> DeletionReason.expiredBeforeSubmission,
+          "deletedBy" -> DeletedBy.deletionScheduler
+        )
+      )
 
     agentApplicationRepo.findById(agentApplicationId).futureValue shouldBe None
     individualProvidedDetailsRepo.findForApplication(agentApplicationId).futureValue shouldBe empty
@@ -57,6 +76,7 @@ extends ISpec:
   private lazy val amlsEvidence: AmlsEvidence = deletionEmailSentWithAmlsEvidence.getAmlsDetails.amlsEvidence.value
 
   "processDeletions deletes the AMLS evidence together with the application and its individuals" in:
+    AuditStubs.stubAuditWrite()
     agentApplicationRepo.upsert(deletionEmailSentWithAmlsEvidence).futureValue
     individualProvidedDetailsRepo.upsert(individualProvidedDetails).futureValue
     ObjectStoreStubs.stubListAmlsEvidence(amlsEvidence)
@@ -67,8 +87,18 @@ extends ISpec:
     ObjectStoreStubs.verifyDeleteAmlsEvidence(amlsEvidence)
     agentApplicationRepo.findById(deletionEmailSentWithAmlsEvidence.agentApplicationId).futureValue shouldBe None
     individualProvidedDetailsRepo.findForApplication(deletionEmailSentWithAmlsEvidence.agentApplicationId).futureValue shouldBe empty
+    eventually:
+      AuditStubs.verifyAuditSent(
+        auditType = "ApplicationDeleted",
+        detail = Json.obj(
+          "applicationReference" -> deletionEmailSentWithAmlsEvidence.applicationReference.value,
+          "deletionReason" -> DeletionReason.expiredBeforeSubmission,
+          "deletedBy" -> DeletedBy.deletionScheduler
+        )
+      )
 
   "processDeletions deletes the application and its individuals when the AMLS evidence is already gone from object-store" in:
+    AuditStubs.stubAuditWrite()
     agentApplicationRepo.upsert(deletionEmailSentWithAmlsEvidence).futureValue
     individualProvidedDetailsRepo.upsert(individualProvidedDetails).futureValue
     ObjectStoreStubs.stubListAmlsEvidenceEmpty(amlsEvidence)
@@ -78,6 +108,15 @@ extends ISpec:
     ObjectStoreStubs.verifyDeleteAmlsEvidence(amlsEvidence, count = 0)
     agentApplicationRepo.findById(deletionEmailSentWithAmlsEvidence.agentApplicationId).futureValue shouldBe None
     individualProvidedDetailsRepo.findForApplication(deletionEmailSentWithAmlsEvidence.agentApplicationId).futureValue shouldBe empty
+    eventually:
+      AuditStubs.verifyAuditSent(
+        auditType = "ApplicationDeleted",
+        detail = Json.obj(
+          "applicationReference" -> deletionEmailSentWithAmlsEvidence.applicationReference.value,
+          "deletionReason" -> DeletionReason.expiredBeforeSubmission,
+          "deletedBy" -> DeletedBy.deletionScheduler
+        )
+      )
 
   "processDeletions keeps the application and its individuals when deleting the AMLS evidence fails, so the next run retries" in:
     agentApplicationRepo.upsert(deletionEmailSentWithAmlsEvidence).futureValue
@@ -89,3 +128,4 @@ extends ISpec:
 
     agentApplicationRepo.findById(deletionEmailSentWithAmlsEvidence.agentApplicationId).futureValue shouldBe Some(deletionEmailSentWithAmlsEvidence)
     individualProvidedDetailsRepo.findForApplication(deletionEmailSentWithAmlsEvidence.agentApplicationId).futureValue shouldBe List(individualProvidedDetails)
+    AuditStubs.verifyNoAuditSent()
