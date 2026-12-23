@@ -222,6 +222,10 @@ trait TdAgentApplicationLlp { dependencies: (TdBase & TdTime & TdAgentApplicatio
       riskingOutcomeEntity = Some(dependencies.riskingOutcomeEntityFailedFixable(isFixed = None))
     ).assertDataIntegrity()
 
+    val afterRiskingCompletedFixableWithAmlsEvidence: AgentApplicationLlp = afterRiskingCompletedFixable.copy(
+      amlsDetails = Some(dependencies.completeAmlsDetailsAtt)
+    ).assertDataIntegrity()
+
     val afterRiskingCompletedFixableNonHmrcAmls: AgentApplicationLlp = afterSentToMinerva.copy(
       applicationState = ApplicationState.RiskingCompleted,
       riskingOutcomeApplication = Some(dependencies.riskingOutcomeApplication.failedFixable),
@@ -238,6 +242,10 @@ trait TdAgentApplicationLlp { dependencies: (TdBase & TdTime & TdAgentApplicatio
       applicationState = ApplicationState.RiskingCompleted,
       riskingOutcomeApplication = Some(dependencies.riskingOutcomeApplication.failedNonFixable),
       riskingOutcomeEntity = Some(dependencies.riskingOutcomeEntityFailedNonFixable)
+    ).assertDataIntegrity()
+
+    val afterRiskingCompletedNonFixableWithAmlsEvidence: AgentApplicationLlp = afterRiskingCompletedNonFixable.copy(
+      amlsDetails = Some(dependencies.completeAmlsDetailsAtt)
     ).assertDataIntegrity()
 
     val afterRiskingCompletedFixableFixed: AgentApplicationLlp = afterSentToMinerva.copy(

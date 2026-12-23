@@ -129,3 +129,48 @@ extends ISpec:
     agentApplicationRepo.findById(deletionEmailSentWithAmlsEvidence.agentApplicationId).futureValue shouldBe Some(deletionEmailSentWithAmlsEvidence)
     individualProvidedDetailsRepo.findForApplication(deletionEmailSentWithAmlsEvidence.agentApplicationId).futureValue shouldBe List(individualProvidedDetails)
     AuditStubs.verifyNoAuditSent()
+
+  "processDeletions deletes a failed non-fixable application but keeps its AMLS evidence" in:
+    AuditStubs.stubAuditWrite()
+    val failedNonFixable: AgentApplication = tdAll.agentApplicationLlp.afterRiskingCompletedNonFixableWithAmlsEvidence.makeCorrectiveActionLapsed
+    failedNonFixable.getAmlsDetails.amlsEvidence.value shouldBe amlsEvidence withClue "precondition: the application must have AMLS evidence"
+    agentApplicationRepo.upsert(failedNonFixable).futureValue
+    individualProvidedDetailsRepo.upsert(individualProvidedDetails).futureValue
+
+    agentApplicationDeletionService.processDeletions().futureValue
+
+    ObjectStoreStubs.verifyDeleteAmlsEvidence(amlsEvidence, count = 0)
+    agentApplicationRepo.findById(failedNonFixable.agentApplicationId).futureValue shouldBe None
+    individualProvidedDetailsRepo.findForApplication(failedNonFixable.agentApplicationId).futureValue shouldBe empty
+    eventually:
+      AuditStubs.verifyAuditSent(
+        auditType = "ApplicationDeleted",
+        detail = Json.obj(
+          "applicationReference" -> failedNonFixable.applicationReference.value,
+          "deletionReason" -> DeletionReason.afterNonFixableFailures,
+          "deletedBy" -> DeletedBy.deletionScheduler
+        )
+      )
+
+  "processDeletions deletes an expired failed fixable application but keeps its AMLS evidence" in:
+    AuditStubs.stubAuditWrite()
+    val expiredFailedFixable: AgentApplication =
+      tdAll.agentApplicationLlp.afterRiskingCompletedFixableWithAmlsEvidence.makeCorrectiveActionLapsed.makeExpired.makeDueForDeletion
+    expiredFailedFixable.getAmlsDetails.amlsEvidence.value shouldBe amlsEvidence withClue "precondition: the application must have AMLS evidence"
+    agentApplicationRepo.upsert(expiredFailedFixable).futureValue
+    individualProvidedDetailsRepo.upsert(individualProvidedDetails).futureValue
+
+    agentApplicationDeletionService.processDeletions().futureValue
+
+    ObjectStoreStubs.verifyDeleteAmlsEvidence(amlsEvidence, count = 0)
+    agentApplicationRepo.findById(expiredFailedFixable.agentApplicationId).futureValue shouldBe None
+    individualProvidedDetailsRepo.findForApplication(expiredFailedFixable.agentApplicationId).futureValue shouldBe empty
+    eventually:
+      AuditStubs.verifyAuditSent(
+        auditType = "ApplicationDeleted",
+        detail = Json.obj(
+          "applicationReference" -> expiredFailedFixable.applicationReference.value,
+          "deletionReason" -> DeletionReason.expiredAfterFixableFailures,
+          "deletedBy" -> DeletedBy.deletionScheduler
+        )
+      )
